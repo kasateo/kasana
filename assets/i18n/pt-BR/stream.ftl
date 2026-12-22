@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Live
+stream-idle = Nada tocando
+settings-stream-address = Endereço para o OBS
+settings-stream-address-detail = Adicione uma fonte Navegador no OBS e cole este endereço. Só este computador pode abri-lo.
+settings-stream-size = Cabe em uma fonte de { $width } × { $height }
+settings-stream-busy = A porta { $port } está em uso por outro programa
+settings-stream-port = Usar outra porta
+settings-stream-preview = Prévia
+toast-stream-copied = Endereço copiado
+settings-stream-style = Layout
+settings-stream-style-card = Cartão
+settings-stream-style-strip = Faixa
+settings-stream-style-cover = Capa grande
+settings-stream-style-words = Só texto
+settings-stream-style-karaoke = Karaokê
+settings-stream-panel = Fundo
+settings-stream-panel-dark = Escuro
+settings-stream-panel-light = Claro
+settings-stream-panel-clear = Transparente
+settings-stream-align = Posição
+settings-stream-align-left = Esquerda
+settings-stream-align-center = Centro
+settings-stream-align-right = Direita
+settings-stream-accent = Destaque
+settings-stream-accent-cover = Da capa
+settings-stream-lyrics = Linha da letra
+settings-stream-hides = Ocultar ao pausar
+settings-stream-file = Gravar a música em um arquivo de texto
+settings-stream-file-detail = Para programas que leem a música de um arquivo. Ele tem uma linha com o artista e o título.
+settings-stream-pages =
+    { $count ->
+        [one] { $count } fonte está mostrando agora
+       *[other] { $count } fontes estão mostrando agora
+    }
+settings-stream-panel-cover = Cor da capa
+settings-stream-opacity = Opacidade do fundo
+settings-stream-radius = Raio dos cantos
+settings-stream-text = Tamanho do texto
+settings-stream-font = Fonte
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Estreita
+settings-stream-font-serif = Com serifa
+settings-stream-font-mono = Monoespaçada
+settings-stream-art = Capa
+settings-stream-art-inset = Com margem
+settings-stream-art-edge = Até a borda
+settings-stream-art-round = Redonda
+settings-stream-art-none = Nenhuma
+settings-stream-vertical = Altura
+settings-stream-vertical-top = Em cima
+settings-stream-vertical-middle = No meio
+settings-stream-vertical-bottom = Embaixo
+settings-stream-artist = Artista
+settings-stream-progress = Progresso
+settings-stream-times = Tempo
+settings-stream-border = Borda
+settings-stream-motion = Animação
+settings-stream-mirror = Capa à direita
+settings-stream-less = Menos
+settings-stream-more = Mais

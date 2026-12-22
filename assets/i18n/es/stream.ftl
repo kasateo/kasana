@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Directo
+stream-idle = No suena nada
+settings-stream-address = Dirección para OBS
+settings-stream-address-detail = Añade en OBS una fuente Navegador y pega esta dirección. Solo este ordenador puede abrirla.
+settings-stream-size = Encaja en una fuente de { $width } × { $height }
+settings-stream-busy = Otro programa usa el puerto { $port }
+settings-stream-port = Usar otro puerto
+settings-stream-preview = Vista previa
+toast-stream-copied = Dirección copiada
+settings-stream-style = Diseño
+settings-stream-style-card = Tarjeta
+settings-stream-style-strip = Franja
+settings-stream-style-cover = Carátula grande
+settings-stream-style-words = Solo texto
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Fondo
+settings-stream-panel-dark = Oscuro
+settings-stream-panel-light = Claro
+settings-stream-panel-clear = Transparente
+settings-stream-align = Posición
+settings-stream-align-left = Izquierda
+settings-stream-align-center = Centro
+settings-stream-align-right = Derecha
+settings-stream-accent = Acento
+settings-stream-accent-cover = De la carátula
+settings-stream-lyrics = Línea de la letra
+settings-stream-hides = Ocultar en pausa
+settings-stream-file = Escribir la canción en un archivo de texto
+settings-stream-file-detail = Para programas que leen la canción de un archivo. Tiene una línea con el artista y el título.
+settings-stream-pages =
+    { $count ->
+        [one] Ahora la muestra { $count } fuente
+       *[other] Ahora la muestran { $count } fuentes
+    }
+settings-stream-panel-cover = Color de la portada
+settings-stream-opacity = Opacidad del fondo
+settings-stream-radius = Radio de las esquinas
+settings-stream-text = Tamaño del texto
+settings-stream-font = Fuente
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Estrecha
+settings-stream-font-serif = Con serifa
+settings-stream-font-mono = Monoespaciada
+settings-stream-art = Portada
+settings-stream-art-inset = Con margen
+settings-stream-art-edge = Hasta el borde
+settings-stream-art-round = Redonda
+settings-stream-art-none = Ninguna
+settings-stream-vertical = Altura
+settings-stream-vertical-top = Arriba
+settings-stream-vertical-middle = Centro
+settings-stream-vertical-bottom = Abajo
+settings-stream-artist = Artista
+settings-stream-progress = Progreso
+settings-stream-times = Tiempo
+settings-stream-border = Borde
+settings-stream-motion = Animación
+settings-stream-mirror = Portada a la derecha
+settings-stream-less = Menos
+settings-stream-more = Más

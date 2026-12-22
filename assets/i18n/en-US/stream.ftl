@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Stream
+stream-idle = Nothing is playing
+settings-stream-address = Address for OBS
+settings-stream-address-detail = Add a Browser source in OBS and paste this address into it. Only this computer can open it.
+settings-stream-size = Fits a source of { $width } × { $height }
+settings-stream-busy = Port { $port } is taken by another program
+settings-stream-port = Use another port
+settings-stream-preview = Preview
+toast-stream-copied = Address copied
+settings-stream-style = Layout
+settings-stream-style-card = Card
+settings-stream-style-strip = Strip
+settings-stream-style-cover = Large cover
+settings-stream-style-words = Words only
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Background
+settings-stream-panel-dark = Dark
+settings-stream-panel-light = Light
+settings-stream-panel-clear = Transparent
+settings-stream-align = Position
+settings-stream-align-left = Left
+settings-stream-align-center = Center
+settings-stream-align-right = Right
+settings-stream-accent = Accent
+settings-stream-accent-cover = From the cover
+settings-stream-lyrics = Line of lyrics
+settings-stream-hides = Hide on pause
+settings-stream-file = Write the song to a text file
+settings-stream-file-detail = For programs that read the song from a file. It holds one line, the artist and the title.
+settings-stream-pages =
+    { $count ->
+        [one] One source shows it now
+       *[other] { $count } sources show it now
+    }
+settings-stream-panel-cover = Cover colour
+settings-stream-opacity = Background opacity
+settings-stream-radius = Corner radius
+settings-stream-text = Text size
+settings-stream-font = Font
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Condensed
+settings-stream-font-serif = Serif
+settings-stream-font-mono = Monospace
+settings-stream-art = Cover
+settings-stream-art-inset = With margins
+settings-stream-art-edge = To the edge
+settings-stream-art-round = Round
+settings-stream-art-none = None
+settings-stream-vertical = Height
+settings-stream-vertical-top = Top
+settings-stream-vertical-middle = Middle
+settings-stream-vertical-bottom = Bottom
+settings-stream-artist = Artist
+settings-stream-progress = Progress
+settings-stream-times = Time
+settings-stream-border = Border
+settings-stream-motion = Animation
+settings-stream-mirror = Cover on the right
+settings-stream-less = Less
+settings-stream-more = More

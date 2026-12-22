@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = پخش زنده
+stream-idle = چیزی پخش نمی‌شود
+settings-stream-address = نشانی برای OBS
+settings-stream-address-detail = در OBS یک منبع مرورگر اضافه کن و این نشانی را در آن بچسبان. فقط همین رایانه می‌تواند بازش کند.
+settings-stream-size = مناسب منبع { $width } × { $height }
+settings-stream-busy = برنامه‌ی دیگری از درگاه { $port } استفاده می‌کند
+settings-stream-port = درگاه دیگری بردار
+settings-stream-preview = پیش‌نمایش
+toast-stream-copied = نشانی کپی شد
+settings-stream-style = چیدمان
+settings-stream-style-card = کارت
+settings-stream-style-strip = نوار
+settings-stream-style-cover = جلد بزرگ
+settings-stream-style-words = فقط متن
+settings-stream-style-karaoke = کارائوکه
+settings-stream-panel = پس‌زمینه
+settings-stream-panel-dark = تیره
+settings-stream-panel-light = روشن
+settings-stream-panel-clear = شفاف
+settings-stream-align = جایگاه
+settings-stream-align-left = چپ
+settings-stream-align-center = وسط
+settings-stream-align-right = راست
+settings-stream-accent = رنگ تأکید
+settings-stream-accent-cover = از روی جلد
+settings-stream-lyrics = یک خط از متن ترانه
+settings-stream-hides = پنهان هنگام مکث
+settings-stream-file = نوشتن آهنگ در فایل متنی
+settings-stream-file-detail = برای برنامه‌هایی که آهنگ را از فایل می‌خوانند. یک خط دارد: هنرمند و عنوان.
+settings-stream-pages =
+    { $count ->
+        [one] اکنون { $count } منبع آن را نشان می‌دهد
+       *[other] اکنون { $count } منبع آن را نشان می‌دهند
+    }
+settings-stream-panel-cover = رنگ جلد
+settings-stream-opacity = تیرگی پس‌زمینه
+settings-stream-radius = گردی گوشه‌ها
+settings-stream-text = اندازهٔ متن
+settings-stream-font = قلم
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = باریک
+settings-stream-font-serif = سریف
+settings-stream-font-mono = هم‌عرض
+settings-stream-art = جلد
+settings-stream-art-inset = با حاشیه
+settings-stream-art-edge = تا لبه
+settings-stream-art-round = گرد
+settings-stream-art-none = هیچ‌کدام
+settings-stream-vertical = ارتفاع
+settings-stream-vertical-top = بالا
+settings-stream-vertical-middle = وسط
+settings-stream-vertical-bottom = پایین
+settings-stream-artist = هنرمند
+settings-stream-progress = پیشرفت
+settings-stream-times = زمان
+settings-stream-border = قاب
+settings-stream-motion = پویانمایی
+settings-stream-mirror = جلد در سمت راست
+settings-stream-less = کمتر
+settings-stream-more = بیشتر

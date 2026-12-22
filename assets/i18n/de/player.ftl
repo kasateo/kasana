@@ -1,0 +1,244 @@
+# queue panel
+queue-title = Warteschlange
+queue-history = Verlauf
+queue-now-playing = Läuft gerade
+queue-from = Aus
+queue-from-radio = { $name }-Radio
+queue-next-in-queue = Als Nächstes in der Warteschlange
+queue-up-next = Als Nächstes
+queue-reset = Zurücksetzen
+queue-clear = Leeren
+queue-added-by = Hinzugefügt von { $name }
+queue-empty = Deine Warteschlange ist leer
+queue-similar = Ähnliche Titel
+queue-radio = Ähnliche Titel automatisch abspielen
+queue-recommended = Von Smart Shuffle empfohlen
+queue-return-playing = Zurück zur Wiedergabe
+
+# player bar
+player-nothing-playing = Nichts wird abgespielt
+player-shuffle = Zufallswiedergabe
+player-repeat = Wiederholen
+player-repeat-all = Alle wiederholen
+player-repeat-one = Titel wiederholen
+player-mute = Stummschalten
+player-unmute = Ton einschalten
+player-previous = Vorheriger Titel
+player-next = Nächster Titel
+player-fullscreen = Läuft gerade
+player-fullscreen-leave = „Läuft gerade“ verlassen
+player-time-left = -{ $time }
+player-time-left-spoken = Noch { $time }
+devices-this-computer = Dieser Computer
+devices-connecting = Wird verbunden…
+devices-jam-join = Einer Jam beitreten…
+devices-jam-join-title = Einer Jam beitreten
+devices-jam-join-detail = Füge den Link ein, den dir jemand geschickt hat
+devices-jam-link-hint = Jam-Link
+devices-jam-start = Jam starten
+devices-jam-copy = Jam-Link kopieren
+devices-jam-code-menu = QR-Code anzeigen
+devices-jam-code-title = Scannen, um der Jam von { $host } beizutreten
+devices-jam-code-title-anonymous = Scannen, um der Jam beizutreten
+devices-jam-code-close = Schließen
+devices-jam-leave = Jam verlassen
+devices-jam-end = Jam beenden
+devices-jam-host = Host
+devices-jam-you = Du
+devices-jam-remove = Entfernen
+devices-jam-people = { $count ->
+    [one] { $count } Person in dieser Jam
+   *[other] { $count } Personen in dieser Jam
+    }
+devices-jam-remove-member = { $name } entfernen
+devices-jam-invite-title = Der Jam von { $host } beitreten?
+devices-jam-invite-title-anonymous = Dieser Jam beitreten?
+devices-jam-invite-detail = { $count ->
+    [one] { $count } Person ist schon in dieser Jam.
+   *[other] { $count } Personen sind schon in dieser Jam.
+}
+devices-jam-invite-join = Beitreten
+player-sessions = Sessions
+devices-spotify-jams = Spotify Jams
+devices-session-start = Session starten
+devices-session-join = Einer Session beitreten…
+devices-session-join-title = Einer Session beitreten
+devices-session-join-detail = Gib den Code ein, den dir jemand geschickt hat
+devices-session-join-confirm = Beitreten
+devices-session-code = Session-Code
+devices-session-code-menu = Session-Code anzeigen
+devices-session-code-title = Dein Session-Code
+devices-session-code-detail = Alle, die bei { $provider } angemeldet sind, können mit diesem Code beitreten
+devices-session-code-close = Fertig
+devices-session-copy = Code kopieren
+devices-session-leave = Session verlassen
+devices-session-end = Session beenden
+devices-session-reconnecting = Verbindung wird wiederhergestellt…
+devices-session-people = { $count ->
+    [one] { $count } Person in dieser Session
+   *[other] { $count } Personen in dieser Session
+    }
+fullscreen-artwork = Cover
+fullscreen-panels = Ansichten von „Läuft gerade“
+
+# play button
+play-pause = Pause
+play-resume = Fortsetzen
+signal-path-codec-alac = ALAC
+signal-path-codec-pcm = PCM
+signal-path-codec-other = Anderer Codec
+
+# lyrics
+lyrics-title = Songtext
+lyrics-idle = Spiele etwas ab, um den Songtext zu sehen
+lyrics-loading = Songtext wird gesucht…
+lyrics-missing = Kein Songtext gefunden, sorry!
+lyrics-instrumental = Dieser Titel ist instrumental
+lyrics-failed = Der Songtext-Dienst war nicht erreichbar
+lyrics-follow = Dem Song wieder folgen
+lyrics-copy = Songtext kopieren
+lyrics-source = Songtext von { $source }
+lyrics-source-local = Songtext aus der lokalen Datei
+lyrics-writers = Geschrieben von { $writers }
+lyrics-instrumental-break = Instrumentalteil
+queue-total = { $count ->
+    [one] { $count } Titel, { $time }
+   *[other] { $count } Titel, { $time }
+}
+queue-save-playlist = Warteschlange als Playlist speichern
+queue-shuffle-upcoming = Kommende Titel mischen
+queue-dedupe = Wiederholte Songs entfernen
+player-sleep = Sleeptimer
+player-ab-loop = A-B-Schleife
+player-previous-station = Vorheriger Sender
+player-next-station = Nächster Sender
+player-session-looking = Suche { $name } in deinem Dienst
+player-session-held = Warte, bis die Session von { $name } weiterzieht
+devices-session-code-detail-any = Jeder kann mit diesem Code beitreten, egal welchen Dienst er nutzt
+play-stop = Stopp
+comments-title = Kommentare
+comments-nothing = Spiele etwas ab, um zu lesen, was Hörer dazu sagen
+comments-unsupported = Der Dienst dieses Songs speichert keine Kommentare
+comments-failed = Die Kommentare konnten nicht geladen werden
+comments-empty = Noch niemand hat diesen Song kommentiert
+comments-closed = Kommentare sind für diesen Song deaktiviert
+comments-loading = Weitere Kommentare werden geladen…
+comments-row = { $name }: { $text }
+comments-row-at = { $name } bei { $time }: { $text }
+comments-play-from = Ab { $time } abspielen
+comments-reply = Antworten
+comments-delete = Löschen
+comments-artist = Künstler
+comments-liked-by = Gefällt { $name }
+comments-replies = { $count ->
+    [one] { $count } Antwort
+   *[other] { $count } Antworten
+}
+comments-replies-hide = Antworten ausblenden
+comments-replies-more = Weitere Antworten
+comments-read-more = Mehr lesen
+comments-loading-replies = Antworten werden geladen…
+comments-like = Gefällt mir
+comments-unlike = „Gefällt mir“ entfernen
+comments-likes = { $count ->
+    [one] { $count } Like
+   *[other] { $count } Likes
+}
+comments-count = { $count ->
+    [one] { $count } Kommentar
+   *[other] { $count } Kommentare
+}
+comments-reposts = { $count ->
+    [one] { $count } Repost
+   *[other] { $count } Reposts
+}
+comments-repost = Reposten
+comments-unrepost = Repost entfernen
+comments-count-thousands = { $value } Tsd.
+comments-count-millions = { $value } Mio.
+comments-write-hint = Kommentar schreiben
+comments-reply-hint = Antwort schreiben
+comments-replying = Antwort an { $name }
+comments-reply-cancel = Antwort abbrechen
+comments-send = Senden
+comments-post-failed = Der Kommentar konnte nicht gepostet werden
+comments-age-minutes = { $count ->
+    [one] Vor einer Minute
+   *[other] Vor { $count } Minuten
+}
+comments-age-hours = { $count ->
+    [one] Vor einer Stunde
+   *[other] Vor { $count } Stunden
+}
+comments-age-days = { $count ->
+    [one] Vor einem Tag
+   *[other] Vor { $count } Tagen
+}
+comments-age-weeks = { $count ->
+    [one] Vor einer Woche
+   *[other] Vor { $count } Wochen
+}
+comments-age-months = { $count ->
+    [one] Vor einem Monat
+   *[other] Vor { $count } Monaten
+}
+comments-age-years = { $count ->
+    [one] Vor einem Jahr
+   *[other] Vor { $count } Jahren
+}
+lyrics-submitter = Eingereicht von { $name }
+likers-one = Gefällt { $first }
+likers-two = Gefällt { $first } und { $second }
+likers-more = Gefällt { $first }, { $second } und { $others ->
+    [one] einer weiteren Person, der du folgst
+   *[other] { $others } weiteren Personen, denen du folgst
+}
+mini-player-title = Kasana Mini-Player
+mini-player-new = Mini-Player öffnen
+mini-player-main = Hauptfenster anzeigen
+menu-queue-move-top = An den Anfang der Warteschlange
+menu-queue-move-bottom = An das Ende der Warteschlange
+fs-edit-cover = Cover
+fs-edit-meta = Titel und Künstler
+fs-edit-timeline = Zeitleiste
+fs-edit-controls = Steuerung
+fs-edit-panel = Songtext und Warteschlange
+fs-edit-extras = Panel-Reiter
+fs-edit-visualizer = Visualizer
+fs-edit-lyrics = Songtext-Panel
+fs-edit-queue = Warteschlangen-Panel
+fs-edit-clock = Uhr
+fs-edit-up-next = Als Nächstes
+fs-edit-panel-closed = Songtext und Warteschlange erscheinen hier, wenn ein Reiter sie öffnet
+fs-edit-visualizer-idle = Der Visualizer wird hier gezeichnet, solange ein Song läuft
+fs-up-next = Als Nächstes
+fs-up-next-none = Nichts in der Warteschlange
+fs-edit-hide = Ausblenden
+fs-edit-hide-tip = Dieses Element ausblenden. Du kannst es über die Leiste wieder hinzufügen
+fs-edit-smaller = Kleinerer Text
+fs-edit-larger = Größerer Text
+fs-edit-front = In den Vordergrund
+fs-edit-back = In den Hintergrund
+fs-edit-opacity = Deckkraft
+fs-edit-card = Karte dahinter
+fs-edit-undo = Rückgängig
+fs-edit-redo = Wiederholen
+fs-edit-bar-move = Diese Leiste an den anderen Rand verschieben
+fs-edit-tray = Vollbild-Layout
+fs-edit-hint-stock = Ziehe ein beliebiges Element oder sein Namensschild, um es frei zu verschieben. Wähle eines aus, um es zu skalieren, zu stapeln, auszublenden oder transparent zu machen
+fs-edit-hint = Zum Verschieben ziehen, der Eckgriff ändert die Größe. Mit Alt frei platzieren, Pfeiltasten verschieben fein, Entf blendet aus
+fs-edit-add = Hinzufügen
+fs-edit-presets = Gespeicherte Layouts
+fs-edit-preset-save = Layout speichern
+fs-edit-preset-forget = Dieses Layout verwerfen
+fs-edit-preset-default = Layout
+fs-edit-reset = Layout zurücksetzen
+fs-edit-done = Fertig
+quick-jump-title = Zu einer Zeit springen
+quick-jump-hint = Zeit, z. B. 1:23
+quick-jump-detail = Gerade bei {$position} von {$total}. Gib eine Zeit wie 1:23 oder eine Sekundenzahl ein.
+quick-jump-nothing = Es läuft nichts, in dem gesprungen werden könnte.
+quick-jump-confirm = Springen
+quick-shortcuts-title = Tastenkürzel
+quick-shortcuts-detail = Du kannst sie unter Einstellungen, Tastenkürzel ändern.
+quick-shortcuts-close = Fertig

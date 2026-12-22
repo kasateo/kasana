@@ -1,0 +1,379 @@
+mod cache;
+mod legacy;
+
+use std::ops::{Deref, DerefMut};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use anyhow::{Context as _, Result};
+use rusqlite::Connection;
+
+pub use cache::Cache;
+pub use legacy::{adopt_environment, migrate, migrate_folders};
+
+/// How many finished connections one database keeps open for the next caller. A burst of
+/// parallel readers opens more, and the ones past this are closed as they come back.
+const IDLE: usize = 4;
+/// The page cache of each connection, in KiB, which sqlite takes as a negative `cache_size`.
+const CACHE_KIB: i64 = 8 * 1024;
+/// How large the write-ahead log may stay once a checkpoint emptied it. One large snapshot
+/// grows the log for its write, and this hands the space back afterwards.
+const LOG_LIMIT: i64 = 16 * 1024 * 1024;
+
+const SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS app_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS plays (
+        scope TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        played_at INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        playable INTEGER NOT NULL,
+        artists TEXT NOT NULL,
+        artist_refs TEXT NOT NULL,
+        album TEXT NOT NULL,
+        album_id TEXT,
+        cover TEXT,
+        duration_ms INTEGER NOT NULL,
+        explicit INTEGER NOT NULL,
+        heard_ms INTEGER,
+        genres TEXT,
+        PRIMARY KEY (scope, provider, track_id, played_at)
+    );
+    CREATE INDEX IF NOT EXISTS plays_scope_time
+        ON plays (scope, played_at DESC);
+    CREATE TABLE IF NOT EXISTS forgotten_plays (
+        scope TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        played_at INTEGER NOT NULL,
+        PRIMARY KEY (scope, provider, track_id, played_at)
+    );
+    CREATE TABLE IF NOT EXISTS play_horizons (
+        scope TEXT PRIMARY KEY,
+        cleared_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS flags (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS playlists (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        modified_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS playlist_tracks (
+        playlist_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, track_id)
+    );
+    CREATE INDEX IF NOT EXISTS playlist_tracks_order
+        ON playlist_tracks (playlist_id, position);
+    CREATE TABLE IF NOT EXISTS playlist_covers (
+        playlist_id TEXT PRIMARY KEY,
+        path TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS favorites (
+        track_id TEXT PRIMARY KEY,
+        added_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS favorite_albums (
+        album_id TEXT PRIMARY KEY,
+        added_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS favorite_artists (
+        artist_id TEXT PRIMARY KEY,
+        added_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS downloads (
+        provider TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        single INTEGER NOT NULL,
+        done INTEGER NOT NULL,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (provider, track_id)
+    );
+    CREATE INDEX IF NOT EXISTS downloads_provider_added
+        ON downloads (provider, added_at);
+    CREATE TABLE IF NOT EXISTS downloaded_sets (
+        provider TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        set_id TEXT NOT NULL,
+        value TEXT NOT NULL,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (provider, kind, set_id)
+    );
+    CREATE INDEX IF NOT EXISTS downloaded_sets_provider_added
+        ON downloaded_sets (provider, added_at);
+    CREATE TABLE IF NOT EXISTS scrobble_backlog (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        service TEXT NOT NULL,
+        play TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS scrobble_backlog_service
+        ON scrobble_backlog (service, id);
+    CREATE TABLE IF NOT EXISTS radio_stations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        address TEXT NOT NULL,
+        homepage TEXT,
+        cover TEXT,
+        added_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS radio_station_covers (
+        station TEXT PRIMARY KEY,
+        cover TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS radio_station_order (
+        station TEXT PRIMARY KEY,
+        position INTEGER NOT NULL
+    );";
+
+/// The columns tables gained after they were first released, as table, column and type. An older
+/// file has the table already, so `CREATE TABLE IF NOT EXISTS` never adds them to it.
+const ADDED: [(&str, &str, &str); 2] = [
+    ("plays", "heard_ms", "INTEGER"),
+    ("plays", "genres", "TEXT"),
+];
+
+/// Adds the columns of [`ADDED`] an older file lacks. A build that does not know them goes on
+/// working with the file, since it names the columns it writes.
+fn complete(connection: &Connection) -> Result<()> {
+    for (table, column, kind) in ADDED {
+        let held: bool = connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+                [table, column],
+                |row| row.get(0),
+            )
+            .with_context(|| format!("cannot read the columns of {table}"))?;
+        if !held {
+            connection
+                .execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))
+                .with_context(|| format!("cannot add {column} to {table}"))?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone)]
+pub struct Database {
+    file: Arc<File>,
+}
+
+impl Database {
+    pub fn standard() -> Self {
+        let data = dirs::data_local_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("kasana");
+        Self::at(data.join("state.sqlite"))
+    }
+
+    pub fn at(path: PathBuf) -> Self {
+        Self {
+            file: Arc::new(File::new(path, SCHEMA, Some(complete), "app state")),
+        }
+    }
+
+    /// Opens `state.sqlite` in write-ahead mode with `synchronous=NORMAL`, so a commit appends to
+    /// the log without an fsync and readers never wait on a writer. A commit survives the app
+    /// crashing, and only a power loss can drop the last few. A file that could not switch to
+    /// write-ahead mode keeps full syncs, since its rollback journal is unsafe without them.
+    pub fn open(&self) -> Result<Connection> {
+        self.file.connect()
+    }
+}
+
+/// Owns the setup and connection pool for one database file.
+/// The first connection creates the directory, attempts to enable WAL and applies the schema.
+pub(crate) struct File {
+    path: PathBuf,
+    schema: &'static str,
+    migrate: Option<fn(&Connection) -> Result<()>>,
+    /// Names the database in the errors a caller sees.
+    what: &'static str,
+    /// `None` until a connection prepared the file, then whether it runs in write-ahead mode.
+    prepared: Mutex<Option<bool>>,
+    /// Connections a [`Pooled`] gave back, ready for the next caller.
+    idle: Mutex<Vec<Connection>>,
+}
+
+impl File {
+    pub(crate) fn new(
+        path: PathBuf,
+        schema: &'static str,
+        migrate: Option<fn(&Connection) -> Result<()>>,
+        what: &'static str,
+    ) -> Self {
+        Self {
+            path,
+            schema,
+            migrate,
+            what,
+            prepared: Mutex::new(None),
+            idle: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// A new connection of its own, set up for this file. The first one this process opens
+    /// prepares the file, and any other caller waits for that to finish.
+    pub(crate) fn connect(&self) -> Result<Connection> {
+        let mut prepared = self.prepared.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(ahead) = *prepared {
+            drop(prepared);
+            let connection = self.open()?;
+            configure(&connection, ahead, self.what)?;
+            return Ok(connection);
+        }
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("cannot create the {} directory", self.what))?;
+        }
+        let connection = self.open()?;
+        // The journal mode is stored in the file, so switching once per process is enough. A
+        // switch that fails leaves the rollback journal in place.
+        let ahead = match connection
+            .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))
+        {
+            Ok(mode) if mode.eq_ignore_ascii_case("wal") => true,
+            Ok(mode) => {
+                log::warn!("storage: {} stays in {mode} journal mode", self.what);
+                false
+            }
+            Err(error) => {
+                log::warn!("storage: cannot switch {} to WAL: {error}", self.what);
+                false
+            }
+        };
+        connection
+            .execute_batch(self.schema)
+            .with_context(|| format!("cannot prepare {}", self.what))?;
+        if let Some(migrate) = self.migrate {
+            migrate(&connection).with_context(|| format!("cannot migrate {}", self.what))?;
+        }
+        configure(&connection, ahead, self.what)?;
+        *prepared = Some(ahead);
+        Ok(connection)
+    }
+
+    /// A connection from the pool, or a new one when every pooled connection is lent out, so
+    /// readers on several threads never queue behind one another.
+    pub(crate) fn pooled(self: &Arc<Self>) -> Result<Pooled> {
+        let idle = self
+            .idle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop();
+        let connection = match idle {
+            Some(connection) => connection,
+            None => self.connect()?,
+        };
+        Ok(Pooled {
+            connection: Some(connection),
+            file: self.clone(),
+        })
+    }
+
+    fn open(&self) -> Result<Connection> {
+        let connection =
+            Connection::open(&self.path).with_context(|| format!("cannot open {}", self.what))?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .with_context(|| format!("cannot configure {}", self.what))?;
+        Ok(connection)
+    }
+}
+
+/// A borrowed connection that sheds cached SQLite pages before returning to the pool.
+/// A connection left inside a transaction is closed.
+pub struct Pooled {
+    connection: Option<Connection>,
+    file: Arc<File>,
+}
+
+impl Deref for Pooled {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.connection.as_ref().expect("a lent connection")
+    }
+}
+
+impl DerefMut for Pooled {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.connection.as_mut().expect("a lent connection")
+    }
+}
+
+impl Drop for Pooled {
+    fn drop(&mut self) {
+        let Some(connection) = self.connection.take() else {
+            return;
+        };
+        if !connection.is_autocommit() {
+            return;
+        }
+        if connection.release_memory().is_err() {
+            return;
+        }
+        let mut idle = self
+            .file
+            .idle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if idle.len() < IDLE {
+            idle.push(connection);
+        }
+    }
+}
+
+/// Sets the per-connection limits and keeps temporary tables and sorts in memory.
+/// WAL uses normal sync and caps the size of the log after a checkpoint.
+fn configure(connection: &Connection, ahead: bool, what: &str) -> Result<()> {
+    let configured = (|| {
+        if ahead {
+            connection.pragma_update(None, "synchronous", "NORMAL")?;
+            connection.pragma_update(None, "journal_size_limit", LOG_LIMIT)?;
+        }
+        connection.pragma_update(None, "temp_store", "MEMORY")?;
+        connection.pragma_update(None, "cache_size", -CACHE_KIB)
+    })();
+    configured.with_context(|| format!("cannot configure {what}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file written before plays kept how long a song was heard takes the new columns and
+    /// keeps every play it had.
+    #[test]
+    fn an_older_file_gains_the_columns_and_keeps_its_plays() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.sqlite");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE plays (track_id TEXT NOT NULL, played_at INTEGER NOT NULL);
+                 INSERT INTO plays VALUES ('a', 1);",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = Connection::open(&path).unwrap();
+        complete(&connection).unwrap();
+        // a second launch finds the columns and leaves them be
+        complete(&connection).unwrap();
+        let kept: (String, Option<i64>, Option<String>) = connection
+            .query_row("SELECT track_id, heard_ms, genres FROM plays", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(kept, ("a".to_owned(), None, None));
+    }
+}

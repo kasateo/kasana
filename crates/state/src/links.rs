@@ -1,0 +1,548 @@
+//! Links handed to the app from outside, by the system or on the command line, opened on the
+//! provider they belong to. Kasana's own `kasana:` links offer a theme to install, or name nothing
+//! and only bring the window forward. Links going out are here too, when the provider's server
+//! has to make one before it can be copied.
+
+use std::collections::HashMap;
+
+use gpui::{App, ClipboardItem, Context, Entity, EventEmitter, Task};
+use music::features::ServerShares;
+use music::link::{self, Linked};
+use music::universal::{self, Lookup};
+use music::{MediaKind, SongRef};
+
+use crate::settings::{is_own_link, read_theme_link};
+use crate::{AppSettings, Devices, Io, Outcome, Session, SessionState, Shelf, ThemeOffer, Toasts};
+
+/// A page a link asked for, for the app to navigate to. It never carries a Jam or a short link.
+pub struct Opened(pub Linked);
+
+/// A link waiting for its provider to be the signed-in one.
+struct Waiting {
+    slug: &'static str,
+    linked: Linked,
+    /// Whether the session was already asked to switch to the provider, so a switch that ends
+    /// somewhere else drops the link instead of asking again.
+    switched: bool,
+}
+
+/// Opens links to any provider's pages and Jams. A link to a provider other than the current
+/// one switches to it when it has an account stored, and opens once that provider is signed in.
+/// A page comes out as an `Opened` event and a Jam goes to `Devices` to be asked about. A theme
+/// link waits in `theme_offer` until the user installs it or turns it down.
+pub struct Links {
+    session: Entity<Session>,
+    devices: Entity<Devices>,
+    settings: Entity<AppSettings>,
+    waiting: Option<Waiting>,
+    following: Option<Task<()>>,
+    /// The share link the provider's server is making, copied once it arrives.
+    sharing: Option<Task<()>>,
+    /// The sono.rs links asked for so far, keyed by what found them, so a menu that fetches one
+    /// as it opens has it ready by the click.
+    universal: HashMap<String, Universal>,
+    /// The universal link a click is waiting for, copied once it arrives.
+    copying: Option<String>,
+    theme: Option<ThemeOffer>,
+}
+
+/// A sono.rs link asked for.
+enum Universal {
+    /// Holds the lookup, which stops when it is dropped.
+    Pending {
+        _lookup: Task<()>,
+    },
+    Found(String),
+    Missing,
+}
+
+/// How many sono.rs links are kept before the oldest asks start over.
+const UNIVERSAL_KEPT: usize = 256;
+
+impl EventEmitter<Opened> for Links {}
+
+impl Links {
+    pub fn new(
+        session: Entity<Session>,
+        devices: Entity<Devices>,
+        settings: Entity<AppSettings>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&session, |this, _, cx| this.advance(cx))
+            .detach();
+        Self {
+            session,
+            devices,
+            settings,
+            waiting: None,
+            following: None,
+            sharing: None,
+            universal: HashMap::new(),
+            copying: None,
+            theme: None,
+        }
+    }
+
+    /// Recognizes provider links and Kasana links without opening them or fetching short links.
+    pub fn recognizes(&self, text: &str, cx: &App) -> bool {
+        is_own_link(text) || self.session.read(cx).read_link(text).is_some()
+    }
+
+    /// Opens provider links, browser handoffs and theme offers, returning whether the link was handled.
+    /// A bare Kasana link opens nothing and leaves a pending link alone, since the caller raises the
+    /// window. Any other recognized link cancels the previous resolution and waiting destination.
+    pub fn open(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        if !self.recognizes(text, cx) {
+            return false;
+        }
+        // A bare link opens nothing, so it must not cancel a pending link.
+        if is_bare_own_link(text) {
+            return true;
+        }
+        self.following = None;
+        self.waiting = None;
+        if let Some(address) = link::address(text).filter(|address| {
+            address.scheme() == "kasana"
+                && address
+                    .host_str()
+                    .is_some_and(|host| host.eq_ignore_ascii_case("open"))
+        }) {
+            if let Some(target) = link::query(&address, "url")
+                && self.session.read(cx).read_link(&target).is_some()
+            {
+                return self.open(&target, cx);
+            }
+            Toasts::show(Outcome::Failed, "toast-link-unreadable", cx);
+            return true;
+        }
+        if let Some(address) = link::address(text).filter(|address| {
+            address.scheme() == "kasana"
+                && address
+                    .host_str()
+                    .is_some_and(|host| host.eq_ignore_ascii_case("auth"))
+        }) {
+            match link::query(&address, "code").filter(|code| !code.is_empty() && code.len() <= 512)
+            {
+                Some(code) => {
+                    let cloud = crate::Kasana::global(cx).cloud.clone();
+                    cloud.update(cx, |cloud, cx| cloud.finish(code, cx));
+                }
+                None => Toasts::show(Outcome::Failed, "toast-link-unreadable", cx),
+            }
+            return true;
+        }
+        if is_own_link(text) {
+            // a short id names a theme on the website, which is fetched before it is offered
+            if let Some(id) = site_theme_id(text) {
+                self.following = Some(Io::global(cx).load(
+                    async move { fetch_site_theme(&id).await },
+                    |this: &mut Self, fetched, cx| {
+                        this.following = None;
+                        match fetched {
+                            Ok(offer) => {
+                                this.theme = Some(offer);
+                                cx.notify();
+                            }
+                            Err(error) => {
+                                log::warn!("links: cannot fetch the theme: {error:#}");
+                                Toasts::show(Outcome::Failed, "toast-theme-link-unreadable", cx);
+                            }
+                        }
+                    },
+                    cx,
+                ));
+                return true;
+            }
+            match read_theme_link(text) {
+                Ok(offer) => {
+                    self.theme = Some(offer);
+                    cx.notify();
+                }
+                Err(error) => {
+                    log::warn!("links: cannot read a theme link: {error:#}");
+                    Toasts::show(Outcome::Failed, "toast-theme-link-unreadable", cx);
+                }
+            }
+            return true;
+        }
+        let Some((slug, linked)) = self.session.read(cx).read_link(text) else {
+            return false;
+        };
+        match linked {
+            Linked::Short => self.follow(slug, text.trim().to_owned(), cx),
+            linked => self.arrive(slug, linked, cx),
+        }
+        true
+    }
+
+    /// Asks the signed-in provider's server for a public link to `id` and copies it. A newer
+    /// request replaces one still running, and a failure shows as a toast.
+    pub fn share(&mut self, kind: MediaKind, id: String, cx: &mut Context<Self>) {
+        self.copying = None;
+        let shares = self
+            .session
+            .read(cx)
+            .features_of(Shelf::Streaming)
+            .get::<dyn ServerShares>();
+        let Some(shares) = shares else {
+            return Toasts::show(Outcome::Failed, "toast-share-failed", cx);
+        };
+        let work = async move { shares.server_share(kind, &id).await };
+        self.sharing = Some(Io::global(cx).load(
+            work,
+            |this: &mut Self, made, cx| {
+                this.sharing = None;
+                match made {
+                    Ok(url) => {
+                        cx.write_to_clipboard(ClipboardItem::new_string(url));
+                        Toasts::show(Outcome::Done, "toast-link-copied", cx);
+                    }
+                    Err(error) => {
+                        log::warn!("links: cannot make a share link: {error:#}");
+                        Toasts::show(Outcome::Failed, "toast-share-failed", cx);
+                    }
+                }
+            },
+            cx,
+        ));
+    }
+
+    /// Drops the universal link a click is waiting for, so a copy made since wins and the late
+    /// answer only fills the cache.
+    pub fn supersede_copy(&mut self) {
+        self.copying = None;
+    }
+
+    /// Starts looking up the sono.rs link of `lookup` unless it is known or on its way, by its
+    /// provider link `address` when there is one and by name otherwise. A song whose ISRC is
+    /// known needs no lookup.
+    pub fn prefetch_universal(
+        &mut self,
+        lookup: Lookup,
+        address: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if instant(&lookup).is_some() {
+            return;
+        }
+        let key = universal_key(&lookup, address.as_deref());
+        if self.universal.contains_key(&key) {
+            return;
+        }
+        self.ask_universal(key, lookup, address, cx);
+    }
+
+    /// Copies the sono.rs link of `lookup`. A link already found is copied at once, and one
+    /// still on its way is copied when it arrives. A miss shows as a toast.
+    pub fn share_universal(
+        &mut self,
+        lookup: Lookup,
+        address: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(url) = instant(&lookup) {
+            self.copying = None;
+            return copy_link(url, cx);
+        }
+        let key = universal_key(&lookup, address.as_deref());
+        match self.universal.get(&key) {
+            Some(Universal::Found(url)) => {
+                self.copying = None;
+                copy_link(url.clone(), cx);
+            }
+            Some(Universal::Pending { .. }) => self.copying = Some(key),
+            Some(Universal::Missing) | None => {
+                self.copying = Some(key.clone());
+                self.ask_universal(key, lookup, address, cx);
+            }
+        }
+    }
+
+    fn ask_universal(
+        &mut self,
+        key: String,
+        lookup: Lookup,
+        address: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.universal.len() >= UNIVERSAL_KEPT {
+            self.universal
+                .retain(|_, asked| matches!(asked, Universal::Pending { .. }));
+        }
+        let asked = key.clone();
+        let task = Io::global(cx).load(
+            universal::resolve(lookup, address),
+            move |this: &mut Self, found, cx| {
+                let wanted = this.copying.as_ref() == Some(&asked);
+                if wanted {
+                    this.copying = None;
+                }
+                let answer = match found {
+                    Ok(url) => {
+                        if wanted {
+                            copy_link(url.clone(), cx);
+                        }
+                        Universal::Found(url)
+                    }
+                    Err(error) => {
+                        log::warn!("links: sono.rs cannot find it: {error:#}");
+                        if wanted {
+                            Toasts::show(Outcome::Failed, "toast-universal-link-failed", cx);
+                        }
+                        Universal::Missing
+                    }
+                };
+                this.universal.insert(asked, answer);
+            },
+            cx,
+        );
+        self.universal
+            .insert(key, Universal::Pending { _lookup: task });
+    }
+
+    /// Fetches a short link and opens what its address or its page leads to on `slug`.
+    fn follow(&mut self, slug: &'static str, short: String, cx: &mut Context<Self>) {
+        let fetch = Io::global(cx).spawn(async move { link::follow(&short).await });
+        self.following = Some(cx.spawn(async move |this, cx| {
+            let followed = fetch.await.ok().flatten();
+            this.update(cx, |this, cx| {
+                this.following = None;
+                let found = followed.and_then(|followed| {
+                    let session = this.session.read(cx);
+                    std::iter::once(followed.address.as_str())
+                        .chain(link::addresses(&followed.page))
+                        .find_map(|address| {
+                            let (owner, linked) = session.read_link(address)?;
+                            (owner == slug && linked != Linked::Short).then_some(linked)
+                        })
+                });
+                match found {
+                    Some(linked) => this.arrive(slug, linked, cx),
+                    None => Toasts::show(Outcome::Failed, "toast-link-unreadable", cx),
+                }
+            })
+            .ok();
+        }));
+    }
+
+    fn arrive(&mut self, slug: &'static str, linked: Linked, cx: &mut Context<Self>) {
+        self.waiting = Some(Waiting {
+            slug,
+            linked,
+            switched: false,
+        });
+        self.advance(cx);
+    }
+
+    /// Opens the waiting link once its provider is signed in, asks the session to switch to that
+    /// provider when it is not, and drops the link when there is no account to switch to.
+    fn advance(&mut self, cx: &mut Context<Self>) {
+        let Some(waiting) = &self.waiting else {
+            return;
+        };
+        let session = self.session.read(cx);
+        if session.is_pending() {
+            return;
+        }
+        let here = session.provider_slug() == Some(waiting.slug);
+        let ready = matches!(
+            session.state(),
+            SessionState::SignedIn(_) | SessionState::Offline(_)
+        );
+        if here && ready {
+            if let Some(waiting) = self.waiting.take() {
+                self.deliver(waiting.linked, cx);
+            }
+            return;
+        }
+        if waiting.switched {
+            self.waiting = None;
+            return;
+        }
+        let slug = waiting.slug;
+        match session.account(slug) {
+            Some((_, true)) => {
+                if let Some(waiting) = &mut self.waiting {
+                    waiting.switched = true;
+                }
+                self.session
+                    .update(cx, |session, cx| session.switch(slug, cx));
+            }
+            Some((name, false)) => {
+                self.waiting = None;
+                Toasts::about(Outcome::Info, "toast-link-sign-in", name, cx);
+            }
+            None => self.waiting = None,
+        }
+    }
+
+    /// The theme a link offered, while the user has not answered it.
+    pub fn theme_offer(&self) -> Option<&ThemeOffer> {
+        self.theme.as_ref()
+    }
+
+    pub fn decline_theme(&mut self, cx: &mut Context<Self>) {
+        if self.theme.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Installs and selects the offered theme and says whether it worked. A failure is logged
+    /// and shown as a toast.
+    pub fn install_theme(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(offer) = self.theme.take() else {
+            return false;
+        };
+        cx.notify();
+        let installed = self
+            .settings
+            .update(cx, |settings, cx| settings.install_theme(&offer, cx));
+        match installed {
+            Ok(id) => {
+                log::info!("links: installed theme {id}");
+                true
+            }
+            Err(error) => {
+                log::warn!("links: cannot install theme: {error:#}");
+                Toasts::about(
+                    Outcome::Failed,
+                    "toast-theme-install-failed",
+                    offer.family.name,
+                    cx,
+                );
+                false
+            }
+        }
+    }
+
+    fn deliver(&mut self, linked: Linked, cx: &mut Context<Self>) {
+        match linked {
+            Linked::Jam(jam) => self
+                .devices
+                .update(cx, |devices, cx| devices.peek(&jam, cx)),
+            Linked::Short => {}
+            linked => cx.emit(Opened(linked)),
+        }
+    }
+}
+
+/// The id of a website theme in a `kasana://theme/<id>` link. A theme file carried in the link
+/// itself is far longer than any id.
+fn site_theme_id(text: &str) -> Option<String> {
+    const PREFIX: &str = "kasana://theme/";
+    let text = text.trim();
+    let rest = text
+        .get(..PREFIX.len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case(PREFIX))
+        .map(|_| &text[PREFIX.len()..])?;
+    let id = rest.trim_end_matches('/');
+    (!id.is_empty()
+        && id.len() <= 48
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+    .then(|| id.to_owned())
+}
+
+/// Fetches the theme `id` from Kasana Cloud's gallery and reads it like a theme link, so it goes
+/// through the same checks as a file in the themes folder.
+async fn fetch_site_theme(id: &str) -> anyhow::Result<ThemeOffer> {
+    use anyhow::Context as _;
+    use base64::Engine as _;
+    /// The most a theme file may take, the same ceiling the website holds.
+    const LIMIT: usize = 64 * 1024;
+
+    let response = music::tls::client()
+        .get(format!("{}/api/themes/{id}/file", crate::cloud_base()))
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .context("cannot reach the theme gallery")?
+        .error_for_status()
+        .context("the gallery has no such theme")?;
+    anyhow::ensure!(
+        response.content_length().is_none_or(|length| length <= LIMIT as u64),
+        "the theme file is too large"
+    );
+    let bytes = response.bytes().await.context("cannot read the theme")?;
+    anyhow::ensure!(bytes.len() <= LIMIT, "the theme file is too large");
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).context("the theme is not JSON")?;
+    let packed = serde_json::to_vec(&value).context("cannot pack the theme")?;
+    let link = format!(
+        "kasana://theme/{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(packed)
+    );
+    read_theme_link(&link)
+}
+
+/// Whether a Kasana link names nothing to open: the bare scheme, or `kasana://open` without a `url`.
+fn is_bare_own_link(text: &str) -> bool {
+    if !is_own_link(text) {
+        return false;
+    }
+    let Some(address) = link::address(text) else {
+        return false;
+    };
+    let empty_path = matches!(address.path(), "" | "/");
+    match address.host_str() {
+        None | Some("") => empty_path && address.query().is_none_or(str::is_empty),
+        Some(host) => {
+            host.eq_ignore_ascii_case("open")
+                && empty_path
+                && link::query(&address, "url").is_none()
+        }
+    }
+}
+
+/// The universal link of a song whose ISRC is known, which needs no lookup.
+fn instant(lookup: &Lookup) -> Option<String> {
+    match lookup {
+        Lookup::Song(SongRef {
+            isrc: Some(isrc), ..
+        }) => Some(universal::song_link(isrc)),
+        _ => None,
+    }
+}
+
+/// What a sono.rs lookup is remembered by: the provider link when there is one, else the name.
+fn universal_key(lookup: &Lookup, address: Option<&str>) -> String {
+    match address {
+        Some(address) => address.to_owned(),
+        None => format!("{lookup:?}"),
+    }
+}
+
+fn copy_link(url: String, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(url));
+    Toasts::show(Outcome::Done, "toast-link-copied", cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_kasana_link_with_nothing_to_open_is_bare() {
+        for link in [
+            "kasana:",
+            "kasana://",
+            "kasana:///",
+            "KASANA://",
+            "kasana://open",
+            "kasana://open?url=",
+            "KASANA://OPEN?url=",
+        ] {
+            assert!(is_bare_own_link(link), "{link}");
+            // `recognizes` must accept these, or `follow` treats them as files.
+            assert!(is_own_link(link), "{link}");
+        }
+        for link in [
+            "kasana://open?url=https%3A%2F%2Fopen.spotify.com%2Ftrack%2Fabc",
+            "kasana://theme/abc",
+            "kasana:open",
+        ] {
+            assert!(!is_bare_own_link(link), "{link}");
+        }
+    }
+}

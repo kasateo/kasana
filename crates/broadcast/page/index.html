@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Kasana</title>
+<style>
+@font-face { font-family: Inter; font-weight: 500; src: url(/font/Inter-Medium.ttf); }
+@font-face { font-family: Inter; font-weight: 600; src: url(/font/Inter-SemiBold.ttf); }
+@font-face { font-family: Inter; font-weight: 700; src: url(/font/Inter-Bold.ttf); }
+
+/* Every length is a multiple of --u, the size of one unit of the layout. The layout grows with
+   the browser source, so it stays sharp at any size and never spills over an edge. --pad is the
+   one distance kept between the edge, the cover and the words. */
+:root {
+  --t: 1; --radius: 6;
+  --accent: #ffffff;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+/* the unit is worked out on the body, where every layout states its own size */
+body {
+  --w: 560; --h: 144; --pad: 16;
+  --u: min(calc(100vw / var(--w)), calc(100vh / var(--h)));
+  --p: calc(var(--pad) * var(--u));
+  --text: #f4f4f5; --quiet: #a4a5ab; --ground: 18 19 22; --solid: 1;
+  --edge: rgba(255, 255, 255, 0.1); --track: rgba(255, 255, 255, 0.18); --unsung: rgba(255, 255, 255, 0.4);
+  --face: Inter, "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", system-ui, sans-serif;
+  display: flex; align-items: flex-end; justify-content: flex-start;
+  font: 500 calc(16 * var(--u)) / 1.3 var(--face); color: var(--text);
+}
+body[data-align=center] { justify-content: center; }
+body[data-align=right] { justify-content: flex-end; }
+body[data-vertical=top] { align-items: flex-start; }
+body[data-vertical=middle] { align-items: center; }
+body[data-font=condensed] { --face: "Bahnschrift SemiCondensed", Bahnschrift, "Roboto Condensed", "Arial Narrow", sans-serif; }
+body[data-font=serif] { --face: Georgia, "Noto Serif", "Yu Mincho", serif; }
+body[data-font=mono] { --face: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
+body[data-panel=light] { --text: #131416; --quiet: #5b5d64; --ground: 247 247 248; --edge: rgba(0, 0, 0, 0.12); --track: rgba(0, 0, 0, 0.14); --unsung: rgba(0, 0, 0, 0.36); }
+body[data-panel=cover] { --quiet: rgba(255, 255, 255, 0.7); --ground: var(--tinted, 18 19 22); }
+body[data-panel=clear] { --quiet: #e2e3e6; --solid: 0 !important; --edge: transparent; --track: rgba(10, 10, 12, 0.72); --unsung: #b4b6bc; }
+
+/* the preview stands on something, so a clear page can be told from an empty one */
+body.preview { background: #33363c; }
+
+#box {
+  position: relative; display: grid; overflow: hidden; flex: none;
+  width: calc(var(--w) * var(--u)); height: calc(var(--tall) * var(--u));
+  background: rgb(var(--ground) / var(--solid)); border-radius: calc(var(--radius) * var(--u));
+  transition: transform 700ms var(--ease), opacity 420ms ease;
+}
+/* the outline lies over the box, so it moves nothing by its width */
+body.framed #box::after { content: ""; position: absolute; inset: 0; border: max(1px, calc(1 * var(--u))) solid var(--edge); border-radius: inherit; pointer-events: none; }
+body.away #box { transform: translateY(calc(28 * var(--u))); opacity: 0; transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0), ease; transition-duration: 380ms, 320ms; }
+body[data-vertical=top].away #box { transform: translateY(calc(-28 * var(--u))); }
+
+/* letters outlined in one flat colour read over a game or a camera alike */
+body[data-panel=clear] :is(.title, .artist, .verse, time) { -webkit-text-stroke: calc(4.5 * var(--u)) #0b0c0e; paint-order: stroke fill; }
+
+/* the cover: to the very edge, inside the padding, round, or none */
+#cover { position: relative; overflow: hidden; align-self: center; justify-self: center; width: var(--side); height: var(--side); background: var(--track); }
+body[data-cover=inset] #cover { border-radius: calc(max(var(--radius) * 0.6, 0) * var(--u)); }
+body[data-cover=round] #cover { border-radius: 50%; }
+body[data-cover=none] #cover { display: none; }
+body[data-cover=edge] { --in: 0 !important; }
+#cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 800ms var(--ease), opacity 380ms ease; }
+#cover img.new { transform: translateX(100%); }
+#cover img.old { transform: translateX(-34%); opacity: 0; }
+
+/* the bleed around the words leaves room for their outline, and the words stay on the line */
+#words { min-width: 0; align-self: center; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--p); }
+.slot { --bleed: calc(4 * var(--u)); position: relative; overflow: hidden; white-space: nowrap; padding: 0 var(--bleed); margin: 0 calc(-1 * var(--bleed)); }
+.slot > span { display: inline-block; vertical-align: top; transition: transform 640ms var(--ease), opacity 300ms ease; }
+.slot > span.new { transform: translateY(105%); opacity: 0; }
+.slot > span.old { position: absolute; left: var(--bleed); right: var(--bleed); top: 0; transform: translateY(-105%); opacity: 0; }
+.slot.long { text-align: left !important; }
+.title { font-weight: 700; line-height: 1.26; }
+.artist { color: var(--quiet); line-height: 1.32; }
+body.nameless .artist { display: none; }
+
+#track { display: flex; align-items: center; gap: calc(10 * var(--u)); transition: opacity 300ms ease; }
+#track.endless { opacity: 0; }
+body.barless #track { display: none; }
+#line { flex: 1; position: relative; overflow: hidden; height: calc(4 * var(--u)); border-radius: calc(2 * var(--u)); background: var(--track); }
+#line i { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+time { display: none; font-size: calc(13 * var(--t) * var(--u)); line-height: 1; color: var(--quiet); font-variant-numeric: tabular-nums; }
+body.timed time { display: block; }
+
+#verse { position: relative; overflow: hidden; margin: 0 calc(var(--p) - 4 * var(--u)); }
+.verse {
+  position: absolute; left: calc(4 * var(--u)); right: calc(4 * var(--u)); top: 50%; transform-origin: 0 50%;
+  transform: translateY(-50%); font-weight: 600; line-height: 1.22; color: var(--text);
+  transition: transform 620ms var(--ease), opacity 380ms ease; will-change: transform;
+}
+.verse.new { transform: translateY(60%); opacity: 0; }
+.verse.old { transform: translateY(-160%); opacity: 0; }
+.verse.after { opacity: 0; }
+.whole { display: inline-block; white-space: nowrap; }
+.word { position: relative; display: inline-block; white-space: pre; color: var(--unsung); }
+.word b { position: absolute; inset: 0; font-weight: inherit; color: var(--accent); clip-path: inset(-20% calc(100% - var(--sung, 0%)) -20% -4%); }
+
+/* Where the words keep to: away from the side the cover stands on, or as the page is aligned
+   when no cover stands beside them. */
+body[data-text=center] :is(.slot, .verse) { text-align: center; transform-origin: 50% 50%; }
+body[data-text=right] :is(.slot, .verse) { text-align: right; transform-origin: 100% 50%; }
+
+/* card: a row of the cover and the words, a line of lyrics under both. The size follows the
+   settings alone, so a song without lyrics never makes the card jump. */
+body[data-style=card] { --w: 560; --h: 144; --pad: 18; --in: 16; --tall: 144; --side: calc((144 - 2 * var(--in)) * var(--u)); }
+body[data-style=card].lyrical { --h: 204; }
+body[data-style=card].sings { --tall: 204; }
+body[data-style=card] #box { grid-template: calc(144 * var(--u)) 1fr / calc((144 - var(--in)) * var(--u)) minmax(0, 1fr); }
+body[data-style=card] #cover { justify-self: end; }
+body[data-style=card] .title { font-size: calc(26 * var(--t) * var(--u)); }
+body[data-style=card] .artist { font-size: calc(18 * var(--t) * var(--u)); }
+body[data-style=card] #track { margin-top: calc(13 * var(--u)); }
+body[data-style=card] #verse { grid-column: 1 / -1; margin: 0 calc(12 * var(--u)) calc(12 * var(--u)); font-size: calc(22 * var(--t) * var(--u)); }
+
+/* strip */
+body[data-style=strip] { --w: 1280; --h: 84; --pad: 16; --in: 10; --tall: 84; --side: calc((84 - 2 * var(--in)) * var(--u)); }
+body[data-style=strip] #box { grid-template: 100% / calc((84 - var(--in)) * var(--u)) minmax(0, 1fr); }
+body[data-style=strip].sings #box { grid-template-columns: calc((84 - var(--in)) * var(--u)) calc(400 * var(--u)) minmax(0, 1fr); }
+body[data-style=strip] #cover { justify-self: end; }
+body[data-style=strip] .title { font-size: calc(22 * var(--t) * var(--u)); }
+body[data-style=strip] .artist { font-size: calc(15 * var(--t) * var(--u)); }
+body[data-style=strip].timed #track { margin-top: calc(5 * var(--u)); }
+body[data-style=strip]:not(.timed) #track { position: absolute; left: 0; right: 0; bottom: 0; }
+body[data-style=strip]:not(.timed) #line { border-radius: 0; }
+body[data-style=strip] #verse { font-size: calc(26 * var(--t) * var(--u)); }
+
+/* cover: the words under a square */
+body[data-style=cover] { --w: 360; --h: 476; --pad: 16; --in: 16; --tall: 476; --side: calc((360 - 2 * var(--in)) * var(--u)); }
+body[data-style=cover]:is([data-cover=edge], [data-cover=none]) { --pad: 20; }
+body[data-style=cover].lyrical { --h: 536; }
+body[data-style=cover].sings { --tall: 536; }
+body[data-style=cover][data-cover=none] { --h: 116; --tall: 116; }
+body[data-style=cover][data-cover=none].lyrical { --h: 176; }
+body[data-style=cover][data-cover=none].sings { --tall: 176; }
+body[data-style=cover] #box { grid-template: calc((360 - var(--in)) * var(--u)) minmax(0, 1fr) / 100%; }
+body[data-style=cover].sings #box { grid-template-rows: calc((360 - var(--in)) * var(--u)) minmax(0, 1fr) calc(60 * var(--u)); }
+body[data-style=cover][data-cover=none] #box { grid-template-rows: minmax(0, 1fr); }
+body[data-style=cover][data-cover=none].sings #box { grid-template-rows: minmax(0, 1fr) calc(60 * var(--u)); }
+body[data-style=cover] #cover { align-self: end; }
+body[data-style=cover] .title { font-size: calc(24 * var(--t) * var(--u)); }
+body[data-style=cover] .artist { font-size: calc(17 * var(--t) * var(--u)); }
+body[data-style=cover] #track { margin-top: calc(12 * var(--u)); }
+body[data-style=cover] #verse { margin-bottom: calc(12 * var(--u)); font-size: calc(20 * var(--t) * var(--u)); }
+
+/* words */
+body[data-style=words] { --w: 640; --h: 132; --pad: 24; --tall: 132; }
+body[data-style=words].lyrical { --h: 196; }
+body[data-style=words].sings { --tall: 196; }
+body[data-style=words] #box { grid-template: calc(132 * var(--u)) 1fr / 100%; }
+body[data-style=words] #cover { display: none; }
+body[data-style=words] .title { font-size: calc(36 * var(--t) * var(--u)); }
+body[data-style=words] .artist { font-size: calc(21 * var(--t) * var(--u)); }
+body[data-style=words] #track { margin-top: calc(11 * var(--u)); }
+body[data-style=words] #verse { margin-bottom: calc(12 * var(--u)); font-size: calc(26 * var(--t) * var(--u)); }
+
+/* the cover on the other side */
+body.mirror:is([data-style=card], [data-style=strip]) #words { grid-column: 1; grid-row: 1; }
+body.mirror:is([data-style=card], [data-style=strip]) #cover { justify-self: start; grid-row: 1; }
+body.mirror[data-style=card] #box { grid-template-columns: minmax(0, 1fr) calc((144 - var(--in)) * var(--u)); }
+body.mirror[data-style=card] #cover { grid-column: 2; }
+body.mirror[data-style=strip] #box { grid-template-columns: minmax(0, 1fr) calc((84 - var(--in)) * var(--u)); }
+body.mirror[data-style=strip] #cover { grid-column: 2; }
+body.mirror[data-style=strip].sings #box { grid-template-columns: minmax(0, 1fr) calc(400 * var(--u)) calc((84 - var(--in)) * var(--u)); }
+body.mirror[data-style=strip].sings #words { grid-column: 2; }
+body.mirror[data-style=strip].sings #cover { grid-column: 3; }
+body.mirror[data-style=strip].sings #verse { grid-column: 1; grid-row: 1; }
+
+/* without a cover the words take its place */
+body[data-cover=none][data-style=card] #box { grid-template-columns: minmax(0, 1fr); }
+body[data-cover=none][data-style=strip] #box { grid-template-columns: minmax(0, 1fr); }
+body[data-cover=none][data-style=strip].sings #box { grid-template-columns: calc(440 * var(--u)) minmax(0, 1fr); }
+body.mirror[data-cover=none][data-style=strip].sings #box { grid-template-columns: minmax(0, 1fr) calc(440 * var(--u)); }
+
+/* karaoke */
+body[data-style=karaoke] { --w: 1280; --h: 360; --pad: 40; --tall: 360; }
+body[data-style=karaoke] #box { grid-template: minmax(0, 1fr) auto / 100%; }
+body[data-style=karaoke] :is(#cover, #track) { display: none; }
+body[data-style=karaoke] #words { grid-row: 2; padding-bottom: calc(20 * var(--u)); flex-direction: row; justify-content: flex-start; align-items: baseline; gap: calc(14 * var(--u)); }
+body[data-style=karaoke] :is(.title, .artist) { font-size: calc(20 * var(--t) * var(--u)); flex: 0 1 auto; }
+body[data-style=karaoke] #verse { grid-row: 1; font-size: calc(60 * var(--t) * var(--u)); }
+body[data-style=karaoke] .verse { font-weight: 700; line-height: 1.14; text-wrap: balance; }
+body[data-style=karaoke][data-text=center] #words { justify-content: center; }
+body[data-style=karaoke][data-text=right] #words { justify-content: flex-end; }
+body[data-style=karaoke] .verse.before { transform: translateY(-50%) translateY(calc(-116 * var(--u))) scale(0.52); opacity: 0.42; }
+body[data-style=karaoke] .verse.after { transform: translateY(-50%) translateY(calc(116 * var(--u))) scale(0.52); opacity: 0.6; }
+body[data-style=karaoke] .verse.new { transform: translateY(-50%) translateY(calc(200 * var(--u))) scale(0.52); opacity: 0; }
+body[data-style=karaoke] .verse.old { transform: translateY(-50%) translateY(calc(-200 * var(--u))) scale(0.52); opacity: 0; }
+body[data-style=karaoke].tuneless #words { grid-row: 1 / -1; padding-bottom: 0; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; }
+body[data-style=karaoke].tuneless .title { font-size: calc(68 * var(--t) * var(--u)); flex: none; }
+body[data-style=karaoke].tuneless .artist { font-size: calc(34 * var(--t) * var(--u)); flex: none; }
+body[data-style=karaoke].tuneless #verse { display: none; }
+
+body:not(.sings):not([data-style=karaoke]) #verse { display: none; }
+
+#idle { display: none; padding: calc(18 * var(--u)) calc(22 * var(--u)); font-size: calc(20 * var(--u)); color: #d9dade; }
+body.preview.empty #idle { display: block; }
+body.empty #box { display: none; }
+
+/* standing still: nothing slides, and a long name ends in an ellipsis */
+body.still *, body.still #box { transition: none !important; }
+body.still .slot > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+body.still :is(.old, .new) { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
+</style>
+</head>
+<body class="away empty">
+<p id="idle"></p>
+<div id="box">
+  <div id="cover"></div>
+  <div id="words">
+    <div class="slot title" id="title"></div>
+    <div class="slot artist" id="artist"></div>
+    <div id="track"><time id="at"></time><div id="line"><i></i></div><time id="length"></time></div>
+  </div>
+  <div id="verse"></div>
+</div>
+<script>
+"use strict";
+(() => {
+  const body = document.body;
+  const find = (id) => document.getElementById(id);
+  const [title, artist, cover, verse, idle, line] =
+    ["title", "artist", "cover", "verse", "idle", "line"].map(find);
+  const [track, spent, whole] = ["track", "at", "length"].map(find);
+  const bar = line.firstElementChild;
+  const asked = new URLSearchParams(location.search);
+  const preview = asked.has("preview");
+  body.classList.toggle("preview", preview);
+
+  let look = {};
+  let song = null;
+  let lines = [];
+  let clock = { playing: false, at: 0, since: performance.now() };
+  let current = -2;
+  let sung = [];
+
+  const now = () => clock.at + (clock.playing ? performance.now() - clock.since : 0);
+
+  // An address can ask for its own look, so two sources of one scene may differ:
+  // ?style=karaoke&panel=clear&align=center&accent=ff5500&lyrics=1&radius=0&text=120
+  const styles = ["card", "strip", "cover", "words", "karaoke"];
+  const panels = ["dark", "light", "cover", "clear"];
+  const sides = ["left", "center", "right"];
+  const heights = ["top", "middle", "bottom"];
+  const covers = ["inset", "edge", "round", "none"];
+  const fonts = ["inter", "condensed", "serif", "mono"];
+  function own(told) {
+    const pick = (name, known) => (known.includes(asked.get(name)) ? asked.get(name) : told[name]);
+    const flag = (name) => (asked.has(name) ? asked.get(name) !== "0" : told[name]);
+    const number = (name, least, most) => {
+      const wanted = asked.has(name) ? Number(asked.get(name)) : told[name];
+      return Number.isFinite(wanted) ? Math.min(most, Math.max(least, wanted)) : told[name];
+    };
+    const accent = /^[0-9a-f]{6}$/i.test(asked.get("accent") || "") ? "#" + asked.get("accent")
+      : asked.get("accent") === "cover" ? "cover" : told.accent;
+    return { ...told, accent, style: pick("style", styles), panel: pick("panel", panels),
+      align: pick("align", sides), vertical: pick("vertical", heights),
+      cover: pick("cover", covers), font: pick("font", fonts),
+      radius: number("radius", 0, 60), opacity: number("opacity", 0, 100), text: number("text", 60, 140),
+      ...Object.fromEntries(["lyrics", "hides", "mirror", "artist", "progress", "times", "border", "motion"]
+        .map((name) => [name, flag(name)])) };
+  }
+
+  function dress() {
+    body.dataset.style = look.style;
+    body.dataset.panel = look.panel;
+    body.dataset.align = look.align;
+    body.dataset.vertical = look.vertical;
+    body.dataset.cover = look.cover;
+    body.dataset.font = look.font;
+    const beside = (look.style === "card" || look.style === "strip") && look.cover !== "none";
+    body.dataset.text = beside ? (look.mirror ? "right" : "left") : look.align;
+    for (const [name, on] of [["mirror", look.mirror], ["nameless", !look.artist], ["barless", !look.progress],
+      ["timed", look.times && look.progress], ["framed", look.border], ["still", !look.motion],
+      ["lyrical", look.lyrics]]) body.classList.toggle(name, !!on);
+    const root = document.documentElement.style;
+    root.setProperty("--radius", look.radius);
+    root.setProperty("--t", look.text / 100);
+    body.style.setProperty("--solid", look.panel === "clear" ? 0 : look.opacity / 100);
+    document.documentElement.lang = look.language || "en";
+    idle.textContent = look.idle || "";
+    paint();
+    follow();
+    current = -2;
+    verse.replaceChildren();
+    settle();
+  }
+
+  // The names are paced anew once their size or their place changed.
+  function settle() {
+    for (const slot of [title, artist]) {
+      const name = slot.querySelector("span:not(.old)");
+      if (!name) continue;
+      for (const run of name.getAnimations()) if (!(run instanceof CSSTransition)) run.cancel();
+      pace(slot, name);
+    }
+  }
+
+  function follow() {
+    const timed = lines.length > 0;
+    body.classList.toggle("sings", !!look.lyrics && timed && look.style !== "karaoke");
+    body.classList.toggle("tuneless", !timed);
+    body.classList.toggle("empty", !song);
+    const hidden = !song || (look.hides && !clock.playing && !preview);
+    body.classList.toggle("away", hidden);
+  }
+
+  // ---- the title, the artist and the cover
+
+  function swap(slot, text) {
+    const shown = slot.querySelector("span:not(.old)");
+    if (shown && shown.textContent === text) return;
+    if (shown) {
+      shown.className = "old";
+      setTimeout(() => shown.remove(), 700);
+    }
+    const next = document.createElement("span");
+    next.textContent = text;
+    next.className = "new";
+    slot.append(next);
+    void next.offsetWidth;
+    next.className = "";
+    pace(slot, next);
+  }
+
+  // A name longer than its place moves to its end and back, resting at both.
+  function pace(slot, name) {
+    requestAnimationFrame(() => {
+      if (!name.isConnected || name.className) return;
+      const room = parseFloat(getComputedStyle(slot).paddingLeft) * 2;
+      const over = name.offsetWidth - (slot.clientWidth - room);
+      slot.classList.toggle("long", over > 1 && !!look.motion);
+      if (over <= 1 || !look.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const travel = Math.max(2600, over * 26);
+      const total = travel * 2 + 5200;
+      const rest = 2600 / total;
+      const go = travel / total;
+      const end = `translateX(${-over}px)`;
+      name.animate([
+        { transform: "translateX(0)", offset: 0 },
+        { transform: "translateX(0)", offset: rest, easing: "ease-in-out" },
+        { transform: end, offset: rest + go },
+        { transform: end, offset: 2 * rest + go, easing: "ease-in-out" },
+        { transform: "translateX(0)", offset: 1 },
+      ], { duration: total, iterations: Infinity, delay: 700 });
+    });
+  }
+
+  let wanted = "";
+  let tint = null;
+  function hang(url) {
+    wanted = url || "";
+    if (!url) {
+      retire();
+      tint = null;
+      return paint();
+    }
+    const next = new Image();
+    next.alt = "";
+    next.onload = () => {
+      if (wanted !== url) return;
+      retire();
+      next.className = "new";
+      cover.append(next);
+      void next.offsetWidth;
+      next.className = "";
+      tint = colour(next);
+      paint();
+    };
+    next.src = url;
+  }
+  function retire() {
+    for (const old of cover.querySelectorAll("img:not(.old)")) {
+      old.className = "old";
+      setTimeout(() => old.remove(), 820);
+    }
+  }
+
+  // The strongest colour of a cover: the hue that most of its vivid pixels share.
+  function colour(image) {
+    const side = 32;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = side;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(image, 0, 0, side, side);
+    const { data } = context.getImageData(0, 0, side, side);
+    const hues = Array.from({ length: 24 }, () => [0, 0, 0, 0]);
+    for (let at = 0; at < data.length; at += 4) {
+      const [red, green, blue] = [data[at] / 255, data[at + 1] / 255, data[at + 2] / 255];
+      const most = Math.max(red, green, blue);
+      const least = Math.min(red, green, blue);
+      const spread = most - least;
+      if (spread < 0.12 || most < 0.16) continue;
+      const hue = most === red ? ((green - blue) / spread + 6) % 6
+        : most === green ? (blue - red) / spread + 2 : (red - green) / spread + 4;
+      const held = hues[Math.floor(hue * 4) % 24];
+      const weight = spread * most;
+      held[0] += weight; held[1] += hue * weight;
+      held[2] += (spread / most) * weight; held[3] += most * weight;
+    }
+    const best = hues.reduce((one, other) => (other[0] > one[0] ? other : one));
+    return best[0] < 2 ? null : [best[1] / best[0] * 60, best[2] / best[0], best[3] / best[0]];
+  }
+
+  function dyed(hue, strength, light) {
+    const part = (shift) => {
+      const at = (shift + hue / 30) % 12;
+      const reach = strength * Math.min(light, 1 - light);
+      return Math.round(255 * (light - reach * Math.max(-1, Math.min(at - 3, 9 - at, 1))));
+    };
+    return `${part(0)} ${part(8)} ${part(4)}`;
+  }
+
+  function paint() {
+    let accent = look.accent;
+    if (accent === "cover") {
+      const light = look.panel === "light";
+      accent = !tint ? (light ? "#131416" : "#ffffff")
+        : `hsl(${tint[0].toFixed(0)} ${(Math.min(0.9, Math.max(0.45, tint[1])) * 100).toFixed(0)}% ${light ? 42 : 66}%)`;
+    }
+    document.documentElement.style.setProperty("--accent", accent || "#ffffff");
+    const deep = tint ? dyed(tint[0], Math.min(0.5, tint[1] * 0.7), 0.15) : "18 19 22";
+    document.documentElement.style.setProperty("--tinted", deep);
+  }
+
+  // ---- the lyrics
+
+  function written(index) {
+    const told = lines[index];
+    const row = document.createElement("div");
+    row.className = "verse";
+    row.dataset.at = index;
+    if (!told.words.length) {
+      row.textContent = told.text;
+      return row;
+    }
+    // parts of one word stay on one line, and a space ends the word
+    let whole = null;
+    for (const word of told.words) {
+      if (!whole) {
+        whole = document.createElement("span");
+        whole.className = "whole";
+        row.append(whole);
+      }
+      const face = document.createElement("span");
+      face.className = "word";
+      face.textContent = word.text;
+      const fill = document.createElement("b");
+      fill.textContent = word.text;
+      fill.setAttribute("aria-hidden", "true");
+      face.append(fill);
+      whole.append(face);
+      if (/\s$/.test(word.text)) whole = null;
+    }
+    return row;
+  }
+
+  // Outside the karaoke a line has one row, so a long one is set smaller, or in two.
+  function fit(row) {
+    if (look.style === "karaoke") {
+      row.style.whiteSpace = "normal";
+      row.style.fontSize = "";
+      const room = verse.clientHeight * 0.62;
+      if (row.offsetHeight > room) row.style.fontSize = Math.max(0.5, room / row.offsetHeight) + "em";
+      return;
+    }
+    row.style.whiteSpace = "nowrap";
+    const over = row.scrollWidth / verse.clientWidth;
+    if (over <= 1) return;
+    if (over < 1.35) {
+      row.style.fontSize = 0.99 / over + "em";
+      return;
+    }
+    row.style.whiteSpace = "normal";
+    row.style.fontSize = "0.78em";
+    if (row.offsetHeight > verse.clientHeight) row.style.fontSize = "0.6em";
+  }
+
+  function row(index, from) {
+    let held = verse.querySelector(`.verse[data-at="${index}"]:not(.old)`);
+    if (!held) {
+      held = written(index);
+      held.classList.add(from);
+      verse.append(held);
+      fit(held);
+      void held.offsetWidth;
+    }
+    return held;
+  }
+
+  function turn(index) {
+    const karaoke = look.style === "karaoke";
+    const wants = new Map();
+    const put = (at, place, from) => {
+      if (at >= 0 && at < lines.length && lines[at].text.trim()) wants.set(row(at, from), place);
+    };
+    const back = index < current;
+    if (karaoke) put(index - 1, "before", back ? "old" : "new");
+    put(index, "", back ? "old" : "new");
+    if (karaoke) put(index + 1, "after", back ? "old" : "new");
+    for (const held of [...verse.children]) {
+      if (wants.has(held)) {
+        held.className = ("verse " + wants.get(held)).trim();
+      } else if (!held.classList.contains("old")) {
+        held.className = "verse " + (back ? "new" : "old");
+        held.dataset.at = "gone";
+        setTimeout(() => held.remove(), 650);
+      }
+    }
+    // a line seeked past is whole, and one to come is empty
+    for (const [held, place] of wants) {
+      const share = place === "before" ? "100%" : "0%";
+      for (const fill of held.querySelectorAll("b")) {
+        delete fill.dataset.sung;
+        fill.style.setProperty("--sung", share);
+      }
+    }
+    const held = verse.querySelector(`.verse[data-at="${index}"]`);
+    sung = held ? [...held.querySelectorAll("b")] : [];
+    current = index;
+  }
+
+  function active(at) {
+    let low = 0;
+    let high = lines.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (lines[middle].start <= at) low = middle + 1; else high = middle;
+    }
+    return low - 1;
+  }
+
+  const clocked = (ms) => {
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const rest = String(seconds % 60).padStart(2, "0");
+    const minutes = Math.floor(seconds / 60) % 60;
+    return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+  };
+  const write = (place, text) => { if (place.textContent !== text) place.textContent = text; };
+
+  function frame() {
+    requestAnimationFrame(frame);
+    if (!song || body.classList.contains("away")) return;
+    const at = now();
+    if (song.length) {
+      bar.style.transform = `scaleX(${Math.min(1, at / song.length).toFixed(5)})`;
+      if (look.times) { write(spent, clocked(Math.min(at, song.length))); write(whole, clocked(song.length)); }
+    }
+    if (!lines.length || !(look.lyrics || look.style === "karaoke")) return;
+    // rows set off a moment early, so a line stands in its place as it is sung
+    const index = active(at + 140);
+    if (index !== current) turn(index);
+    if (index < 0) return;
+    const words = lines[index].words;
+    for (let word = 0; word < sung.length; word += 1) {
+      const { start, end } = words[word];
+      const share = Math.min(1, Math.max(0, (at - start) / Math.max(1, end - start)));
+      const text = (share * 100).toFixed(1) + "%";
+      if (sung[word].dataset.sung !== text) {
+        sung[word].dataset.sung = text;
+        sung[word].style.setProperty("--sung", text);
+      }
+    }
+  }
+
+  // ---- what the player tells
+
+  let left = 0;
+  const events = new EventSource("/events");
+  const on = (name, then) => events.addEventListener(name, (event) => then(JSON.parse(event.data)));
+  on("look", (told) => { look = own(told); dress(); });
+  on("song", (told) => {
+    song = told;
+    if (told) {
+      swap(title, told.title);
+      swap(artist, told.artist);
+      track.classList.toggle("endless", !told.length);
+    }
+    follow();
+  });
+  on("cover", hang);
+  on("lines", (told) => {
+    lines = told || [];
+    current = -2;
+    sung = [];
+    for (const old of verse.children) {
+      old.className = "verse old";
+      setTimeout(() => old.remove(), 650);
+    }
+    follow();
+  });
+  on("clock", (told) => {
+    clock = { ...told, since: performance.now() };
+    follow();
+  });
+  // Kasana was closed: the page empties, and fills again once it is back.
+  events.onopen = () => clearTimeout(left);
+  events.onerror = () => {
+    clearTimeout(left);
+    left = setTimeout(() => { song = null; follow(); }, 2500);
+    if (events.readyState === EventSource.CLOSED) setTimeout(() => location.reload(), 3000);
+  };
+  addEventListener("resize", () => { for (const held of verse.children) fit(held); settle(); });
+  document.fonts.ready.then(settle);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+name: release
+
+# Every push to main looks at the version in Cargo.toml. When there is no release for it yet, this
+# builds Kasana for Windows x64 and publishes one, tag included. So a new version is out as soon as
+# its number and its section in CHANGELOG.md are pushed.
+#
+# Installed copies update from the latest release: they take Kasana-Setup.exe and check it against
+# SHA256SUMS, so both names have to stay.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      wanted: ${{ steps.look.outputs.wanted }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(scripts/version.sh)
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$version")
+          case "$status" in
+            200) wanted=false; echo "v$version is out already" ;;
+            404) wanted=true; echo "v$version is to be released" ;;
+            *) echo "::error::GitHub answered $status"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    if: needs.version.outputs.wanted == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # rust-toolchain.toml pins the toolchain along with its components.
+      - name: rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+          cache-on-failure: true
+
+      - name: build
+        run: cargo build --release --locked -p kasana -p kasana-setup
+
+      - name: package
+        run: scripts/package-windows.sh target/release dist
+
+      - name: try the installer
+        run: scripts/try-installer.sh dist/Kasana-Setup.exe
+
+      - name: release notes
+        run: scripts/release-notes.sh "$VERSION" > notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+
+      - name: publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Kasana ${{ env.VERSION }}
+          body_path: notes.md
+          files: dist/*
+          fail_on_unmatched_files: true

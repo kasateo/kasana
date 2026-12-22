@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Stream
+stream-idle = Gerade läuft nichts
+settings-stream-address = Adresse für OBS
+settings-stream-address-detail = Füge in OBS eine Browser-Quelle hinzu und setze diese Adresse ein. Nur dieser Computer kann sie öffnen.
+settings-stream-size = Passt zu einer Quelle von { $width } × { $height }
+settings-stream-busy = Port { $port } ist von einem anderen Programm belegt
+settings-stream-port = Anderen Port nehmen
+settings-stream-preview = Vorschau
+toast-stream-copied = Adresse kopiert
+settings-stream-style = Layout
+settings-stream-style-card = Karte
+settings-stream-style-strip = Streifen
+settings-stream-style-cover = Großes Cover
+settings-stream-style-words = Nur Text
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Hintergrund
+settings-stream-panel-dark = Dunkel
+settings-stream-panel-light = Hell
+settings-stream-panel-clear = Transparent
+settings-stream-align = Position
+settings-stream-align-left = Links
+settings-stream-align-center = Mitte
+settings-stream-align-right = Rechts
+settings-stream-accent = Akzent
+settings-stream-accent-cover = Aus dem Cover
+settings-stream-lyrics = Songtextzeile
+settings-stream-hides = Bei Pause ausblenden
+settings-stream-file = Song in eine Textdatei schreiben
+settings-stream-file-detail = Für Programme, die den Song aus einer Datei lesen. Sie enthält eine Zeile mit Künstler und Titel.
+settings-stream-pages =
+    { $count ->
+        [one] Eine Quelle zeigt sie gerade
+       *[other] { $count } Quellen zeigen sie gerade
+    }
+settings-stream-panel-cover = Coverfarbe
+settings-stream-opacity = Deckkraft des Hintergrunds
+settings-stream-radius = Eckenradius
+settings-stream-text = Textgröße
+settings-stream-font = Schrift
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Schmal
+settings-stream-font-serif = Serifen
+settings-stream-font-mono = Monospace
+settings-stream-art = Cover
+settings-stream-art-inset = Mit Rand
+settings-stream-art-edge = Bis zum Rand
+settings-stream-art-round = Rund
+settings-stream-art-none = Keins
+settings-stream-vertical = Höhe
+settings-stream-vertical-top = Oben
+settings-stream-vertical-middle = Mitte
+settings-stream-vertical-bottom = Unten
+settings-stream-artist = Künstler
+settings-stream-progress = Fortschritt
+settings-stream-times = Zeit
+settings-stream-border = Rahmen
+settings-stream-motion = Animation
+settings-stream-mirror = Cover rechts
+settings-stream-less = Weniger
+settings-stream-more = Mehr

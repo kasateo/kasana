@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Directe
+stream-idle = No sona res
+settings-stream-address = Adreça per a OBS
+settings-stream-address-detail = Afegeix a OBS una font Navegador i enganxa-hi aquesta adreça. Només aquest ordinador la pot obrir.
+settings-stream-size = Encaixa en una font de { $width } × { $height }
+settings-stream-busy = Un altre programa fa servir el port { $port }
+settings-stream-port = Fes servir un altre port
+settings-stream-preview = Vista prèvia
+toast-stream-copied = Adreça copiada
+settings-stream-style = Disposició
+settings-stream-style-card = Targeta
+settings-stream-style-strip = Franja
+settings-stream-style-cover = Portada gran
+settings-stream-style-words = Només text
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Fons
+settings-stream-panel-dark = Fosc
+settings-stream-panel-light = Clar
+settings-stream-panel-clear = Transparent
+settings-stream-align = Posició
+settings-stream-align-left = Esquerra
+settings-stream-align-center = Centre
+settings-stream-align-right = Dreta
+settings-stream-accent = Accent
+settings-stream-accent-cover = De la portada
+settings-stream-lyrics = Línia de la lletra
+settings-stream-hides = Amaga en pausa
+settings-stream-file = Escriu la cançó en un fitxer de text
+settings-stream-file-detail = Per a programes que llegeixen la cançó d'un fitxer. Té una línia amb l'artista i el títol.
+settings-stream-pages =
+    { $count ->
+        [one] Ara la mostra { $count } font
+       *[other] Ara la mostren { $count } fonts
+    }
+settings-stream-panel-cover = Color de la portada
+settings-stream-opacity = Opacitat del fons
+settings-stream-radius = Radi de les cantonades
+settings-stream-text = Mida del text
+settings-stream-font = Lletra
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Estreta
+settings-stream-font-serif = Amb serifa
+settings-stream-font-mono = Monoespaiada
+settings-stream-art = Portada
+settings-stream-art-inset = Amb marge
+settings-stream-art-edge = Fins a la vora
+settings-stream-art-round = Rodona
+settings-stream-art-none = Cap
+settings-stream-vertical = Alçada
+settings-stream-vertical-top = A dalt
+settings-stream-vertical-middle = Al mig
+settings-stream-vertical-bottom = A baix
+settings-stream-artist = Artista
+settings-stream-progress = Progrés
+settings-stream-times = Temps
+settings-stream-border = Vora
+settings-stream-motion = Animació
+settings-stream-mirror = Portada a la dreta
+settings-stream-less = Menys
+settings-stream-more = Més

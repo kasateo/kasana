@@ -1,0 +1,33 @@
+[package]
+name = "kasana-setup"
+description = "The Kasana installer for Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kasana-setup"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+anyhow.workspace = true
+flate2.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+raw-window-handle.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+
+[build-dependencies]
+winresource.workspace = true
+
+[lints]
+workspace = true

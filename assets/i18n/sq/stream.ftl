@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Transmetim
+stream-idle = Nuk po luhet asgjë
+settings-stream-address = Adresa për OBS
+settings-stream-address-detail = Shto në OBS një burim Shfletues dhe ngjit këtë adresë. Vetëm ky kompjuter mund ta hapë.
+settings-stream-size = Përshtatet me një burim { $width } × { $height }
+settings-stream-busy = Porta { $port } përdoret nga një program tjetër
+settings-stream-port = Përdor një portë tjetër
+settings-stream-preview = Shiko paraprakisht
+toast-stream-copied = Adresa u kopjua
+settings-stream-style = Paraqitja
+settings-stream-style-card = Kartë
+settings-stream-style-strip = Shirit
+settings-stream-style-cover = Kopertinë e madhe
+settings-stream-style-words = Vetëm tekst
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Sfondi
+settings-stream-panel-dark = I errët
+settings-stream-panel-light = I çelët
+settings-stream-panel-clear = I tejdukshëm
+settings-stream-align = Pozicioni
+settings-stream-align-left = Majtas
+settings-stream-align-center = Në qendër
+settings-stream-align-right = Djathtas
+settings-stream-accent = Theksi
+settings-stream-accent-cover = Nga kopertina
+settings-stream-lyrics = Rresht i tekstit
+settings-stream-hides = Fshih në pauzë
+settings-stream-file = Shkruaj këngën në një skedar teksti
+settings-stream-file-detail = Për programe që e lexojnë këngën nga një skedar. Ka një rresht me artistin dhe titullin.
+settings-stream-pages =
+    { $count ->
+        [one] Tani e shfaq { $count } burim
+       *[other] Tani e shfaqin { $count } burime
+    }
+settings-stream-panel-cover = Ngjyra e kopertinës
+settings-stream-opacity = Dendësia e sfondit
+settings-stream-radius = Rrumbullakimi i qosheve
+settings-stream-text = Madhësia e tekstit
+settings-stream-font = Shkronjat
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Të ngushta
+settings-stream-font-serif = Me serif
+settings-stream-font-mono = Me gjerësi të njëjtë
+settings-stream-art = Kopertina
+settings-stream-art-inset = Me hapësirë
+settings-stream-art-edge = Deri në skaj
+settings-stream-art-round = E rrumbullakët
+settings-stream-art-none = Asnjë
+settings-stream-vertical = Lartësia
+settings-stream-vertical-top = Lart
+settings-stream-vertical-middle = Në mes
+settings-stream-vertical-bottom = Poshtë
+settings-stream-artist = Artisti
+settings-stream-progress = Përparimi
+settings-stream-times = Koha
+settings-stream-border = Korniza
+settings-stream-motion = Animacioni
+settings-stream-mirror = Kopertina djathtas
+settings-stream-less = Më pak
+settings-stream-more = Më shumë

@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Stream
+stream-idle = Rien en lecture
+settings-stream-address = Adresse pour OBS
+settings-stream-address-detail = Ajoute une source Navigateur dans OBS et colles-y cette adresse. Seul cet ordinateur peut l'ouvrir.
+settings-stream-size = Convient à une source de { $width } × { $height }
+settings-stream-busy = Le port { $port } est pris par un autre programme
+settings-stream-port = Prendre un autre port
+settings-stream-preview = Aperçu
+toast-stream-copied = Adresse copiée
+settings-stream-style = Disposition
+settings-stream-style-card = Carte
+settings-stream-style-strip = Bandeau
+settings-stream-style-cover = Grande pochette
+settings-stream-style-words = Texte seul
+settings-stream-style-karaoke = Karaoké
+settings-stream-panel = Fond
+settings-stream-panel-dark = Sombre
+settings-stream-panel-light = Clair
+settings-stream-panel-clear = Transparent
+settings-stream-align = Position
+settings-stream-align-left = Gauche
+settings-stream-align-center = Centre
+settings-stream-align-right = Droite
+settings-stream-accent = Accent
+settings-stream-accent-cover = De la pochette
+settings-stream-lyrics = Ligne des paroles
+settings-stream-hides = Masquer en pause
+settings-stream-file = Écrire le titre dans un fichier texte
+settings-stream-file-detail = Pour les programmes qui lisent le titre dans un fichier. Il contient une ligne avec l'artiste et le titre.
+settings-stream-pages =
+    { $count ->
+        [one] { $count } source l'affiche en ce moment
+       *[other] { $count } sources l'affichent en ce moment
+    }
+settings-stream-panel-cover = Couleur de la pochette
+settings-stream-opacity = Opacité du fond
+settings-stream-radius = Arrondi des coins
+settings-stream-text = Taille du texte
+settings-stream-font = Police
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Étroite
+settings-stream-font-serif = Avec empattements
+settings-stream-font-mono = À chasse fixe
+settings-stream-art = Pochette
+settings-stream-art-inset = Avec marges
+settings-stream-art-edge = Jusqu’au bord
+settings-stream-art-round = Ronde
+settings-stream-art-none = Aucune
+settings-stream-vertical = Hauteur
+settings-stream-vertical-top = Haut
+settings-stream-vertical-middle = Milieu
+settings-stream-vertical-bottom = Bas
+settings-stream-artist = Artiste
+settings-stream-progress = Progression
+settings-stream-times = Temps
+settings-stream-border = Bordure
+settings-stream-motion = Animation
+settings-stream-mirror = Pochette à droite
+settings-stream-less = Moins
+settings-stream-more = Plus

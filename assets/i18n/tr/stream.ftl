@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Yayın
+stream-idle = Şu an bir şey çalmıyor
+settings-stream-address = OBS adresi
+settings-stream-address-detail = OBS'te bir Tarayıcı kaynağı ekle ve bu adresi yapıştır. Onu yalnızca bu bilgisayar açabilir.
+settings-stream-size = { $width } × { $height } kaynağa uyar
+settings-stream-busy = { $port } bağlantı noktasını başka bir program kullanıyor
+settings-stream-port = Başka bağlantı noktası kullan
+settings-stream-preview = Önizle
+toast-stream-copied = Adres kopyalandı
+settings-stream-style = Düzen
+settings-stream-style-card = Kart
+settings-stream-style-strip = Şerit
+settings-stream-style-cover = Büyük kapak
+settings-stream-style-words = Yalnızca yazı
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Arka plan
+settings-stream-panel-dark = Koyu
+settings-stream-panel-light = Açık
+settings-stream-panel-clear = Saydam
+settings-stream-align = Konum
+settings-stream-align-left = Sol
+settings-stream-align-center = Orta
+settings-stream-align-right = Sağ
+settings-stream-accent = Vurgu
+settings-stream-accent-cover = Kapaktan
+settings-stream-lyrics = Şarkı sözü satırı
+settings-stream-hides = Duraklatınca gizle
+settings-stream-file = Şarkıyı metin dosyasına yaz
+settings-stream-file-detail = Şarkıyı dosyadan okuyan programlar için. İçinde tek satır vardır: sanatçı ve başlık.
+settings-stream-pages =
+    { $count ->
+        [one] Şu an { $count } kaynak gösteriyor
+       *[other] Şu an { $count } kaynak gösteriyor
+    }
+settings-stream-panel-cover = Kapak rengi
+settings-stream-opacity = Arka plan opaklığı
+settings-stream-radius = Köşe yuvarlaklığı
+settings-stream-text = Metin boyutu
+settings-stream-font = Yazı tipi
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Dar
+settings-stream-font-serif = Serifli
+settings-stream-font-mono = Eş aralıklı
+settings-stream-art = Kapak
+settings-stream-art-inset = Kenar boşluklu
+settings-stream-art-edge = Kenara kadar
+settings-stream-art-round = Yuvarlak
+settings-stream-art-none = Yok
+settings-stream-vertical = Yükseklik
+settings-stream-vertical-top = Üst
+settings-stream-vertical-middle = Orta
+settings-stream-vertical-bottom = Alt
+settings-stream-artist = Sanatçı
+settings-stream-progress = İlerleme
+settings-stream-times = Süre
+settings-stream-border = Çerçeve
+settings-stream-motion = Animasyon
+settings-stream-mirror = Kapak sağda
+settings-stream-less = Daha az
+settings-stream-more = Daha çok

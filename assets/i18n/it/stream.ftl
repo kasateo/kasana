@@ -1,0 +1,61 @@
+# stream
+settings-page-stream = Stream
+stream-idle = Nessun brano in riproduzione
+settings-stream-address = Indirizzo per OBS
+settings-stream-address-detail = Aggiungi in OBS una sorgente Browser e incolla questo indirizzo. Solo questo computer può aprirlo.
+settings-stream-size = Adatto a una sorgente di { $width } × { $height }
+settings-stream-busy = La porta { $port } è usata da un altro programma
+settings-stream-port = Usa un'altra porta
+settings-stream-preview = Anteprima
+toast-stream-copied = Indirizzo copiato
+settings-stream-style = Disposizione
+settings-stream-style-card = Scheda
+settings-stream-style-strip = Striscia
+settings-stream-style-cover = Copertina grande
+settings-stream-style-words = Solo testo
+settings-stream-style-karaoke = Karaoke
+settings-stream-panel = Sfondo
+settings-stream-panel-dark = Scuro
+settings-stream-panel-light = Chiaro
+settings-stream-panel-clear = Trasparente
+settings-stream-align = Posizione
+settings-stream-align-left = Sinistra
+settings-stream-align-center = Centro
+settings-stream-align-right = Destra
+settings-stream-accent = Accento
+settings-stream-accent-cover = Dalla copertina
+settings-stream-lyrics = Riga del testo
+settings-stream-hides = Nascondi in pausa
+settings-stream-file = Scrivi il brano in un file di testo
+settings-stream-file-detail = Per i programmi che leggono il brano da un file. Contiene una riga con artista e titolo.
+settings-stream-pages =
+    { $count ->
+        [one] { $count } sorgente la mostra ora
+       *[other] { $count } sorgenti la mostrano ora
+    }
+settings-stream-panel-cover = Colore della copertina
+settings-stream-opacity = Opacità dello sfondo
+settings-stream-radius = Raggio degli angoli
+settings-stream-text = Dimensione del testo
+settings-stream-font = Carattere
+settings-stream-font-inter = Inter
+settings-stream-font-condensed = Stretto
+settings-stream-font-serif = Con grazie
+settings-stream-font-mono = Monospaziato
+settings-stream-art = Copertina
+settings-stream-art-inset = Con margine
+settings-stream-art-edge = Fino al bordo
+settings-stream-art-round = Rotonda
+settings-stream-art-none = Nessuna
+settings-stream-vertical = Altezza
+settings-stream-vertical-top = In alto
+settings-stream-vertical-middle = Al centro
+settings-stream-vertical-bottom = In basso
+settings-stream-artist = Artista
+settings-stream-progress = Avanzamento
+settings-stream-times = Tempo
+settings-stream-border = Bordo
+settings-stream-motion = Animazione
+settings-stream-mirror = Copertina a destra
+settings-stream-less = Meno
+settings-stream-more = Più
