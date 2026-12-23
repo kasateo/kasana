@@ -1,0 +1,74 @@
+name: android
+
+# Builds the arm64 APK on demand. Run it from the Actions tab, or push to the android-build branch.
+# Without the KASANA_KEYSTORE_* secrets the APK is a test build signed with a throwaway key: it
+# installs, but the next one cannot install over it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-build]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      KS_B64: ${{ secrets.KASANA_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: android sdk and ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: rust toolchain
+        run: rustup toolchain install && rustup target add aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+          cache-on-failure: true
+
+      - name: build
+        env:
+          KASANA_KEYSTORE_PASSWORD: ${{ secrets.KASANA_KEYSTORE_PASSWORD }}
+          KASANA_KEY_ALIAS: ${{ secrets.KASANA_KEY_ALIAS }}
+          KASANA_KEY_PASSWORD: ${{ secrets.KASANA_KEY_PASSWORD }}
+        run: |
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export ANDROID_NDK_HOME="$ndk"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android26-clang"
+          export CXX_aarch64_linux_android="$bin/aarch64-linux-android26-clang++"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          version=$(scripts/version.sh)
+          IFS=. read -r major minor patch <<< "$version"
+          task=assembleDebug
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            export KASANA_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            task=assembleRelease
+          fi
+          chmod +x android/gradlew
+          android/gradlew -p android "$task" \
+            -PkasanaVersionName="$version" \
+            -PkasanaVersionCode=$((major * 10000 + minor * 100 + patch))
+          mkdir dist
+          cp android/app/build/outputs/apk/*/*.apk "dist/Kasana-$version-arm64.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: dist/*.apk
+          if-no-files-found: error

@@ -13,6 +13,7 @@ authors = ["Sonora contributors", "kasateo"]
 [workspace.dependencies]
 num-bigint = "0.5"
 shannon = "0.2"
+uniffi = "0.33"
 tokio-util = { version = "0.7", features = ["codec"] }
 aes = "0.9"
 ctr = "0.10"

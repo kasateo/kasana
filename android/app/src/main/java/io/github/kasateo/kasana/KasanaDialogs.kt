@@ -1,0 +1,580 @@
+package io.github.kasateo.kasana
+
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.kasateo.kasana.data.OfflineDownloadsStore
+import io.github.kasateo.kasana.data.PinnedPlaylistsStore
+import io.github.kasateo.kasana.data.SmartPlaylistsStore
+import io.github.kasateo.kasana.player.PlaybackService
+import io.github.kasateo.kasana.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.kasana_ffi.addTrackToPlaylist
+import uniffi.kasana_ffi.addTracksToPlaylist
+import uniffi.kasana_ffi.createPlaylist
+import uniffi.kasana_ffi.deletePlaylist
+import uniffi.kasana_ffi.saveYoutubeGuestSession
+import uniffi.kasana_ffi.setPlaylistCover
+import uniffi.kasana_ffi.updatePlaylistDetails
+import java.io.File
+
+@Composable
+internal fun BoxScope.KasanaDialogs(state: KasanaAppState) {
+    val context = state.context
+    val scope = state.scope
+    val dataDir = state.dataDir
+    val strings = state.strings
+
+    if (state.showSleepTimerDialog) {
+        SleepTimerDialog(
+            mode = state.sleepTimerMode,
+            onDismiss = { state.showSleepTimerDialog = false },
+            onSelectMinutes = { mins -> PlaybackService.startSleepCountdown(mins) },
+            onSelectEndOfTrack = { PlaybackService.startSleepEndOfTrack() },
+            onCancelTimer = { PlaybackService.cancelSleepTimer() },
+        )
+    }
+
+    if (state.showYoutubeSignInChoice) {
+        YoutubeSignInChoiceDialog(
+            onSignIn = {
+                state.showYoutubeSignInChoice = false
+                state.authTargetProvider = MusicProviderOption.YouTubeMusic
+            },
+            onUseGuest = {
+                state.showYoutubeSignInChoice = false
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { saveYoutubeGuestSession(dataDir) }
+                    if (result.ok) {
+                        state.selectMusicProvider(MusicProviderOption.YouTubeMusic)
+                        state.refreshSignedInProviders()
+                        state.accountsRefreshNonce++
+                        state.remoteRefreshNonce++
+                    } else {
+                        Toast.makeText(
+                            context,
+                            result.error ?: state.s5.youtubeGuestOption,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { state.showYoutubeSignInChoice = false },
+        )
+    }
+
+    if (state.showOutputPicker) {
+        AudioOutputDialog(
+            devices = state.audioConnectedDevices,
+            currentDevice = state.audioCurrentDevice,
+            preferredDeviceId = state.audioPreferredDeviceId,
+            onSelectDevice = { id -> PlaybackService.setPreferredOutputDevice(id) },
+            onDismiss = { state.showOutputPicker = false },
+        )
+    }
+
+    val remoteMenuTrack = state.remoteTrackForMenu
+    if (remoteMenuTrack != null) {
+        val menuKey = OfflineDownloadsStore.trackKey(remoteMenuTrack.provider, remoteMenuTrack.id)
+        RemoteTrackActionsDialog(
+            track = remoteMenuTrack,
+            isDownloaded = menuKey in state.downloadedEntries,
+            isDownloading = menuKey in state.downloadingKeys,
+            isFavorite = favoriteTrackKey(remoteMenuTrack.provider, remoteMenuTrack.id) in state.favoriteTrackKeys,
+            onDismiss = { state.remoteTrackForMenu = null },
+            onToggleFavorite = if (
+                state.canUseNetwork &&
+                remoteMenuTrack.provider in FAVORITE_PROVIDERS &&
+                !(remoteMenuTrack.provider == "youtube" && state.providerSessions["youtube"]?.isGuest == true)
+            ) {
+                {
+                    val target = remoteMenuTrack
+                    state.remoteTrackForMenu = null
+                    state.toggleRemoteFavorite(target)
+                }
+            } else {
+                null
+            },
+            onPlayNext = {
+                state.remoteTrackForMenu = null
+                state.playNextRemote(remoteMenuTrack)
+            },
+            onAddToQueue = {
+                state.remoteTrackForMenu = null
+                state.addToQueueRemote(remoteMenuTrack)
+            },
+            onDownload = if (state.canUseNetwork) {
+                {
+                    state.remoteTrackForMenu = null
+                    state.downloadRemoteTrack(remoteMenuTrack)
+                }
+            } else {
+                null
+            },
+            onRemoveDownload = {
+                state.remoteTrackForMenu = null
+                scope.launch(Dispatchers.IO) {
+                    OfflineDownloadsStore.removeDownload(context, remoteMenuTrack.provider, remoteMenuTrack.id)
+                }
+            },
+            onStartRadio = if (remoteMenuTrack.provider in RADIO_PROVIDERS) {
+                {
+                    state.remoteTrackForMenu = null
+                    state.startRadioFromRemote(remoteMenuTrack)
+                }
+            } else {
+                null
+            },
+            onGoToArtist = if (remoteMenuTrack.artist.isNotBlank()) {
+                {
+                    state.remoteTrackForMenu = null
+                    state.openRemoteArtist(remoteMenuTrack.artist, remoteMenuTrack.provider)
+                }
+            } else {
+                null
+            },
+            onGoToAlbum = if (remoteMenuTrack.album.isNotBlank()) {
+                {
+                    state.remoteTrackForMenu = null
+                    state.openRemoteAlbum(
+                        remoteMenuTrack.album,
+                        remoteMenuTrack.artist,
+                        remoteMenuTrack.provider,
+                    )
+                }
+            } else {
+                null
+            },
+            onViewDetails = {
+                state.remoteTrackForMenu = null
+                state.detailStack = state.detailStack + LibraryDetail.RemoteSong(remoteMenuTrack)
+            },
+        )
+    }
+
+    val addTrack = state.trackForPlaylistDialog
+    if (addTrack != null) {
+        AddToPlaylistDialog(
+            track = addTrack,
+            playlists = state.playlists,
+            onDismiss = { state.trackForPlaylistDialog = null },
+            onPlayNext = {
+                state.trackForPlaylistDialog = null
+                state.playNextLocal(addTrack)
+            },
+            onAddToQueue = {
+                state.trackForPlaylistDialog = null
+                state.addToQueueLocal(addTrack)
+            },
+            onGoToArtist = if (addTrack.artist.isNotBlank()) {
+                {
+                    state.trackForPlaylistDialog = null
+                    state.openLocalArtist(addTrack.artist)
+                }
+            } else {
+                null
+            },
+            onGoToAlbum = if (addTrack.album.isNotBlank()) {
+                {
+                    state.trackForPlaylistDialog = null
+                    state.openLocalAlbum(
+                        addTrack.album,
+                        addTrack.artist,
+                        addTrack.albumArtUri.toString(),
+                    )
+                }
+            } else {
+                null
+            },
+            onSelectPlaylist = { pl ->
+                state.trackForPlaylistDialog = null
+                scope.launch {
+                    val added = withContext(Dispatchers.IO) {
+                        addTrackToPlaylist(dataDir, pl.id, addTrack.contentUri.toString())
+                    }
+                    state.refreshPlaylists()
+                    Toast.makeText(
+                        context,
+                        if (added) strings.addedToToast(pl.name) else strings.alreadyInToast(pl.name),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onEditTags = {
+                state.trackForPlaylistDialog = null
+                state.trackForTagEditor = addTrack
+            },
+            onViewDetails = {
+                state.trackForPlaylistDialog = null
+                state.detailStack = state.detailStack + LibraryDetail.LocalSong(addTrack)
+            },
+            onCreateNewClick = {
+                state.pendingTrackForNewPlaylist = addTrack
+                state.pendingTracksForNewPlaylist = null
+                state.trackForPlaylistDialog = null
+                state.showCreatePlaylistDialog = true
+            },
+        )
+    }
+
+    val batchTracks = state.batchAddToPlaylistTracks
+    if (batchTracks != null) {
+        BatchAddToPlaylistDialog(
+            playlists = state.playlists,
+            selectedCount = batchTracks.size,
+            onDismiss = { state.batchAddToPlaylistTracks = null },
+            onSelectPlaylist = { pl ->
+                state.batchAddToPlaylistTracks = null
+                scope.launch {
+                    val added = withContext(Dispatchers.IO) {
+                        addTracksToPlaylist(
+                            dataDir,
+                            pl.id,
+                            batchTracks.map { it.contentUri.toString() },
+                        )
+                    }
+                    state.refreshPlaylists()
+                    state.clearTrackSelection()
+                    Toast.makeText(
+                        context,
+                        state.s5.addedCountToPlaylist(added.toInt(), pl.name),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onCreateNewClick = {
+                state.pendingTracksForNewPlaylist = batchTracks
+                state.pendingTrackForNewPlaylist = null
+                state.batchAddToPlaylistTracks = null
+                state.showCreatePlaylistDialog = true
+            },
+        )
+    }
+
+    val editPlaylist = state.editingPlaylist
+    if (editPlaylist != null) {
+        PlaylistEditorDialog(
+            playlist = editPlaylist,
+            onDismiss = { state.editingPlaylist = null },
+            onSave = { name, description, coverPath ->
+                state.editingPlaylist = null
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        updatePlaylistDetails(dataDir, editPlaylist.id, name, description)
+                        if (coverPath != editPlaylist.coverPath) {
+                            setPlaylistCover(dataDir, editPlaylist.id, coverPath)
+                            val oldPath = editPlaylist.coverPath
+                            if (!oldPath.isNullOrBlank() && oldPath != coverPath) {
+                                val coversDir = File(context.filesDir, "playlist_covers")
+                                val oldFile = File(oldPath)
+                                if (oldFile.parentFile?.canonicalPath == coversDir.canonicalPath) {
+                                    runCatching { oldFile.delete() }
+                                }
+                            }
+                        }
+                    }
+                    state.refreshPlaylists()
+                }
+            },
+        )
+    }
+
+    val pendingDelete = state.pendingPlaylistDelete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { state.pendingPlaylistDelete = null },
+            containerColor = KasanaPopover,
+            title = {
+                Text(
+                    text = strings.deletePlaylistDesc,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = KasanaTextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = state.s5.deletePlaylistConfirm(pendingDelete.name),
+                    fontSize = 13.sp,
+                    color = KasanaTextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    shape = KasanaButtonShape,
+                    onClick = {
+                        state.pendingPlaylistDelete = null
+                        when (pendingDelete) {
+                            is PendingPlaylistDelete.Local -> {
+                                val pl = pendingDelete.playlist
+                                scope.launch {
+                                    val (ok, updatedPins) = withContext(Dispatchers.IO) {
+                                        val deleted = deletePlaylist(dataDir, pl.id)
+                                        val pins = if (deleted) {
+                                            PinnedPlaylistsStore.removeLocal(context, pl.id)
+                                        } else {
+                                            null
+                                        }
+                                        deleted to pins
+                                    }
+                                    if (ok && updatedPins != null) {
+                                        state.pinnedLocalIds = updatedPins
+                                        state.detailStack = state.detailStack.filterNot {
+                                            it is LibraryDetail.Playlist && it.id == pl.id
+                                        }
+                                    }
+                                    state.refreshPlaylists()
+                                }
+                            }
+                            is PendingPlaylistDelete.Smart -> {
+                                val sm = pendingDelete.playlist
+                                state.detailStack = state.detailStack.filterNot {
+                                    it is LibraryDetail.SmartPlaylist && it.id == sm.id
+                                }
+                                scope.launch {
+                                    state.smartPlaylists = withContext(Dispatchers.IO) {
+                                        SmartPlaylistsStore.delete(context, sm.id)
+                                    }
+                                }
+                            }
+                            is PendingPlaylistDelete.ServerSmart -> {
+                                state.deleteServerSmartPlaylistAction(pendingDelete.playlist)
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        text = state.s5.deleteAction,
+                        fontWeight = FontWeight.SemiBold,
+                        color = KasanaDanger,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    shape = KasanaButtonShape,
+                    onClick = { state.pendingPlaylistDelete = null },
+                ) {
+                    Text(
+                        text = strings.cancelAction,
+                        color = KasanaTextSecondary,
+                    )
+                }
+            },
+        )
+    }
+
+    val editTagTrack = state.trackForTagEditor
+    if (editTagTrack != null) {
+        AudioTagEditorDialog(
+            track = editTagTrack,
+            onDismiss = { state.trackForTagEditor = null },
+            onSave = { track, tags -> state.persistEditedTags(track, tags, true) },
+        )
+    }
+
+    if (state.showSmartPlaylistEditor) {
+        SmartPlaylistEditorDialog(
+            initial = state.editingSmartPlaylist,
+            onDismiss = {
+                state.showSmartPlaylistEditor = false
+                state.editingSmartPlaylist = null
+            },
+            onSave = { saved ->
+                state.showSmartPlaylistEditor = false
+                state.editingSmartPlaylist = null
+                scope.launch {
+                    state.smartPlaylists = withContext(Dispatchers.IO) {
+                        SmartPlaylistsStore.upsert(context, saved)
+                    }
+                }
+            },
+        )
+    }
+
+    if (state.showServerSmartEditor) {
+        val editingServer = state.editingServerSmartPlaylist
+        val initialMapped = remember(editingServer) {
+            editingServer?.let { SmartPlaylistsStore.fromNavidrome(it) }
+        }
+        SmartPlaylistEditorDialog(
+            initial = initialMapped,
+            onDismiss = {
+                state.showServerSmartEditor = false
+                state.editingServerSmartPlaylist = null
+            },
+            onSave = { saved ->
+                state.showServerSmartEditor = false
+                state.editingServerSmartPlaylist = null
+                state.saveServerSmartPlaylistAction(editingServer, saved)
+            },
+        )
+    }
+
+    if (state.showLogsDialog) {
+        AppLogsDialog(
+            appVersion = state.appVersion,
+            onDismiss = { state.showLogsDialog = false },
+        )
+    }
+
+    if (state.showSubsonicFoldersDialog) {
+        SubsonicMusicFoldersDialog(
+            dataDir = dataDir,
+            onSaved = { state.remoteRefreshNonce++ },
+            onDismiss = { state.showSubsonicFoldersDialog = false },
+        )
+    }
+
+    if (state.showCreatePlaylistDialog) {
+        CreatePlaylistDialog(
+            onDismiss = {
+                state.showCreatePlaylistDialog = false
+                state.pendingTrackForNewPlaylist = null
+                state.pendingTracksForNewPlaylist = null
+            },
+            onCreate = { name ->
+                val trackToAttach = state.pendingTrackForNewPlaylist
+                val batchToAttach = state.pendingTracksForNewPlaylist
+                state.showCreatePlaylistDialog = false
+                state.pendingTrackForNewPlaylist = null
+                state.pendingTracksForNewPlaylist = null
+                scope.launch {
+                    val (created, addedCount) = withContext(Dispatchers.IO) {
+                        val pl = createPlaylist(dataDir, name)
+                        var added = 0
+                        if (pl != null) {
+                            if (!batchToAttach.isNullOrEmpty()) {
+                                added = addTracksToPlaylist(
+                                    dataDir,
+                                    pl.id,
+                                    batchToAttach.map { it.contentUri.toString() },
+                                ).toInt()
+                            } else if (trackToAttach != null) {
+                                if (addTrackToPlaylist(dataDir, pl.id, trackToAttach.contentUri.toString())) {
+                                    added = 1
+                                }
+                            }
+                        }
+                        pl to added
+                    }
+                    state.refreshPlaylists()
+                    if (created != null) {
+                        if (!batchToAttach.isNullOrEmpty()) {
+                            state.clearTrackSelection()
+                            Toast.makeText(
+                                context,
+                                state.s5.addedCountToPlaylist(addedCount, created.name),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else if (trackToAttach != null) {
+                            Toast.makeText(
+                                context,
+                                strings.createdAndAddedToast(created.name),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    var lastToastTitle by remember { mutableStateOf("") }
+    state.pendingFavoriteRemoval?.track?.title?.let { lastToastTitle = it }
+    var lastLikeDestName by remember { mutableStateOf("") }
+    var lastLikeAlreadyPresent by remember { mutableStateOf(false) }
+    state.likeToast?.let {
+        lastLikeDestName = it.destinationName
+        lastLikeAlreadyPresent = it.alreadyPresent
+    }
+    val toastDensity = LocalDensity.current
+    val toastNavInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val toastStatusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val toastBottomPad = if (state.bottomChromeHeightPx > 0) {
+        with(toastDensity) { state.bottomChromeHeightPx.toDp() } + 10.dp
+    } else {
+        toastNavInset + when {
+            state.activeDetail == null && state.nowPlaying != null -> 124.dp
+            state.activeDetail == null -> 60.dp
+            state.nowPlaying != null -> 78.dp
+            else -> 16.dp
+        }
+    }
+    val toastAtTop = state.showNowPlaying
+    val toastSlideSign = if (toastAtTop) -1 else 1
+    val toastModifier = Modifier
+        .align(if (toastAtTop) Alignment.TopCenter else Alignment.BottomCenter)
+        .padding(
+            start = 14.dp,
+            end = 14.dp,
+            top = if (toastAtTop) toastStatusInset + 58.dp else 0.dp,
+            bottom = if (toastAtTop) 0.dp else toastBottomPad,
+        )
+        .widthIn(max = 520.dp)
+    AnimatedVisibility(
+        visible = state.pendingFavoriteRemoval != null,
+        enter = slideInVertically(initialOffsetY = { it * toastSlideSign }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it * toastSlideSign }) + fadeOut(),
+        modifier = toastModifier,
+    ) {
+        FavoriteUndoToast(
+            trackTitle = lastToastTitle,
+            onUndo = state::undoPendingFavoriteRemoval,
+        )
+    }
+    AnimatedVisibility(
+        visible = state.pendingFavoriteRemoval == null && state.likeToast != null,
+        enter = slideInVertically(initialOffsetY = { it * toastSlideSign }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it * toastSlideSign }) + fadeOut(),
+        modifier = toastModifier,
+    ) {
+        LikeAddedToast(
+            destinationName = lastLikeDestName,
+            alreadyPresent = lastLikeAlreadyPresent,
+            onChangeDestination = {
+                state.likeToast?.let { current ->
+                    state.likeDestDialogTrack = current.track to current.addedToStandardLikes
+                    state.likeToast = null
+                }
+            },
+        )
+    }
+    val destDialogPair = state.likeDestDialogTrack
+    if (destDialogPair != null) {
+        LikeDestinationDialog(
+            playlists = state.remotePlaylists,
+            selectedPlaylistId = state.defaultLikePlaylist?.first,
+            onSelect = { chosen ->
+                state.applyDefaultLikeDestination(destDialogPair.first, destDialogPair.second, chosen)
+            },
+            onDismiss = { state.likeDestDialogTrack = null },
+        )
+    }
+}

@@ -1,0 +1,43 @@
+[package]
+name = "kasana-ffi"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+base64.workspace = true
+blowfish.workspace = true
+cbc.workspace = true
+deunicode.workspace = true
+flate2.workspace = true
+kakasi.workspace = true
+lofty.workspace = true
+log.workspace = true
+md-5.workspace = true
+pinyin.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+rtrb.workspace = true
+rusqlite.workspace = true
+rustfft.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+storage.workspace = true
+uniffi.workspace = true
+webpki-roots = "1.0.12"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+uniffi = { workspace = true, features = ["cli"] }
+
+[lints]
+workspace = true

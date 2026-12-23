@@ -1,0 +1,2826 @@
+package io.github.kasateo.kasana.ui
+
+import io.github.kasateo.kasana.R
+import io.github.kasateo.kasana.i18n.LocalAppStrings
+import io.github.kasateo.kasana.i18n.Stage3Strings
+import io.github.kasateo.kasana.i18n.stage3StringsFor
+import io.github.kasateo.kasana.player.AudioRouteDevice
+import io.github.kasateo.kasana.player.AudioRouteMonitor
+
+import android.content.Intent
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint as AndroidPaint
+import android.graphics.RuntimeShader
+import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
+import uniffi.kasana_ffi.LyricsData
+import uniffi.kasana_ffi.LyricsQueryRequest
+import uniffi.kasana_ffi.LyricsWord
+import uniffi.kasana_ffi.eqGetSpectrumBands
+import uniffi.kasana_ffi.eqSetSpectrumListening
+import uniffi.kasana_ffi.fetchLyrics
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+internal data class NowPlayingState(
+    val mediaId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkUri: Uri?,
+)
+
+internal enum class NowPlayingTab {
+    Artwork,
+    Lyrics,
+    Queue,
+}
+
+private sealed interface LyricsUiState {
+    data object Idle : LyricsUiState
+    data object Loading : LyricsUiState
+    data class Loaded(val data: LyricsData) : LyricsUiState
+    data object NotFound : LyricsUiState
+}
+
+private data class TimedWordSpan(
+    val startChar: Int,
+    val endChar: Int,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+private data class ParsedInlineLine(
+    val displayText: String,
+    val spans: List<TimedWordSpan>,
+)
+
+private class BoundsHolder(var rect: Rect? = null)
+private class FloatHolder(var value: Float = 0f)
+
+private val INLINE_STAMP_REGEX = Regex("<(\\d{1,2}:\\d{2}(?:[.:,]\\d{1,3})?)>")
+
+
+private fun parseStampToMs(stamp: String): Long? {
+    val normalized = stamp.trim().replace(',', '.')
+    val parts = normalized.split(':')
+    val totalSecs = when (parts.size) {
+        2 -> {
+            val mins = parts[0].toLongOrNull() ?: return null
+            val secs = parts[1].toDoubleOrNull() ?: return null
+            mins * 60.0 + secs
+        }
+        3 -> {
+            val first = parts[0].toLongOrNull() ?: return null
+            val second = parts[1].toLongOrNull() ?: return null
+            if (parts[2].contains('.')) {
+                val secs = parts[2].toDoubleOrNull() ?: return null
+                first * 3600.0 + second * 60.0 + secs
+            } else {
+                val fracStr = parts[2]
+                if (fracStr.isEmpty() || !fracStr.all { it.isDigit() }) return null
+                val frac = "0.$fracStr".toDoubleOrNull() ?: return null
+                first * 60.0 + second + frac
+            }
+        }
+        else -> return null
+    }
+    if (!totalSecs.isFinite() || totalSecs < 0.0) return null
+    return (totalSecs * 1000.0).roundToInt().toLong()
+}
+
+private fun parseInlineTimedLine(raw: String, lineStartMs: Long, lineEndMs: Long): ParsedInlineLine? {
+    val matches = INLINE_STAMP_REGEX.findAll(raw).toList()
+    if (matches.isEmpty()) return null
+
+    val builder = StringBuilder(raw.length)
+    val rawSpans = ArrayList<Triple<IntRange, Long, Long?>>(matches.size)
+
+    var lastIndex = 0
+    var activeStampMs = lineStartMs
+    for (match in matches) {
+        if (match.range.first > lastIndex) {
+            val piece = raw.substring(lastIndex, match.range.first)
+            if (piece.isNotEmpty()) {
+                val startChar = builder.length
+                builder.append(piece)
+                val endChar = builder.length
+                rawSpans.add(Triple(startChar until endChar, activeStampMs, null))
+            }
+        }
+        activeStampMs = parseStampToMs(match.groupValues[1]) ?: activeStampMs
+        lastIndex = match.range.last + 1
+    }
+    if (lastIndex < raw.length) {
+        val piece = raw.substring(lastIndex)
+        if (piece.isNotEmpty()) {
+            val startChar = builder.length
+            builder.append(piece)
+            val endChar = builder.length
+            rawSpans.add(Triple(startChar until endChar, activeStampMs, null))
+        }
+    }
+
+    val cleanText = builder.toString().trim()
+    if (cleanText.isEmpty() || rawSpans.isEmpty()) return null
+
+    val leadingTrim = builder.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+    val spans = rawSpans.mapIndexedNotNull { idx, (range, startMs, _) ->
+        val start = (range.first - leadingTrim).coerceIn(0, cleanText.length)
+        val end = (range.last + 1 - leadingTrim).coerceIn(start, cleanText.length)
+        if (start >= end) return@mapIndexedNotNull null
+        val nextStartMs = rawSpans.getOrNull(idx + 1)?.second ?: lineEndMs
+        val effectiveEnd = nextStartMs.coerceAtLeast(startMs + 120L)
+        TimedWordSpan(
+            startChar = start,
+            endChar = end,
+            startMs = startMs,
+            endMs = effectiveEnd,
+        )
+    }
+
+    if (spans.isEmpty()) return null
+    return ParsedInlineLine(displayText = cleanText, spans = spans)
+}
+
+private fun computeWordWeightedCharCursor(text: String, lineProgress: Float): Float {
+    val len = text.length
+    if (len == 0) return 0f
+    if (lineProgress <= 0f) return 0f
+    if (lineProgress >= 1f) return len.toFloat() + 2f
+
+    // Build word intervals weighted by word length (+ slight base weight for short words)
+    // so highlight sweeps naturally across words regardless of line wrapping.
+    data class WordBox(val startChar: Int, val endChar: Int, val weight: Float)
+    val words = ArrayList<WordBox>()
+    var i = 0
+    while (i < len) {
+        while (i < len && text[i].isWhitespace()) i++
+        if (i >= len) break
+        val start = i
+        while (i < len && !text[i].isWhitespace()) i++
+        val wordLen = (i - start).coerceAtLeast(1)
+        words.add(WordBox(start, i, wordLen.toFloat() + 0.6f))
+    }
+
+    if (words.isEmpty()) return len.toFloat() * lineProgress
+
+    var totalWeight = 0f
+    for (w in words) totalWeight += w.weight
+    val targetWeight = (lineProgress * totalWeight).coerceIn(0f, totalWeight)
+
+    var accum = 0f
+    for (w in words) {
+        val nextAccum = accum + w.weight
+        if (targetWeight <= nextAccum) {
+            val wordFrac = ((targetWeight - accum) / w.weight).coerceIn(0f, 1f)
+            return w.startChar.toFloat() + wordFrac * (w.endChar - w.startChar).toFloat()
+        }
+        accum = nextAccum
+    }
+    return len.toFloat() + 2f
+}
+
+private fun computeInlineCharCursor(
+    parsed: ParsedInlineLine,
+    positionMs: Long,
+): Float {
+    val spans = parsed.spans
+    if (spans.isEmpty()) return 0f
+    if (positionMs <= spans.first().startMs) return 0f
+    val last = spans.last()
+    if (positionMs >= last.endMs) return parsed.displayText.length.toFloat() + 2f
+
+    for (span in spans) {
+        if (positionMs < span.startMs) {
+            return span.startChar.toFloat()
+        }
+        if (positionMs <= span.endMs) {
+            val dur = (span.endMs - span.startMs).coerceAtLeast(1L).toFloat()
+            val frac = ((positionMs - span.startMs).toFloat() / dur).coerceIn(0f, 1f)
+            return span.startChar.toFloat() + frac * (span.endChar - span.startChar).toFloat()
+        }
+    }
+    return parsed.displayText.length.toFloat() + 2f
+}
+
+private fun buildProgressiveLyricString(
+    text: String,
+    charCursor: Float,
+    brightColor: Color,
+    dimColor: Color,
+): AnnotatedString {
+    val len = text.length
+    if (len == 0) return AnnotatedString("")
+    val feather = 1.8f
+    val litCount = (charCursor - feather * 0.5f).toInt().coerceIn(0, len)
+    val dimStart = (charCursor + feather * 0.5f).roundToInt().coerceIn(litCount, len)
+
+    return buildAnnotatedString {
+        append(text)
+        if (litCount > 0) {
+            addStyle(SpanStyle(color = brightColor), 0, litCount)
+        }
+        for (idx in litCount until dimStart) {
+            val t = ((charCursor + feather * 0.5f - idx.toFloat()) / feather).coerceIn(0f, 1f)
+            addStyle(SpanStyle(color = lerp(dimColor, brightColor, t)), idx, idx + 1)
+        }
+        if (dimStart < len) {
+            addStyle(SpanStyle(color = dimColor), dimStart, len)
+        }
+    }
+}
+
+private fun computeFfiWordCharCursor(
+    text: String,
+    words: List<LyricsWord>,
+    positionMs: Long,
+): Float {
+    if (words.isEmpty() || text.isEmpty()) return 0f
+    if (positionMs <= words.first().startMs.toLong()) return 0f
+    if (positionMs >= words.last().endMs.toLong()) return text.length.toFloat() + 2f
+
+    var searchFrom = 0
+    for (word in words) {
+        val token = word.text
+        val startChar: Int
+        val endChar: Int
+        if (token.isEmpty()) {
+            startChar = searchFrom
+            endChar = searchFrom
+        } else {
+            val found = text.indexOf(token, searchFrom)
+            if (found >= 0) {
+                startChar = found
+                endChar = found + token.length
+                searchFrom = endChar
+            } else {
+                startChar = searchFrom
+                endChar = (searchFrom + token.length).coerceAtMost(text.length)
+                searchFrom = endChar
+            }
+        }
+        val wStart = word.startMs.toLong()
+        val wEnd = word.endMs.toLong().coerceAtLeast(wStart + 1L)
+        if (positionMs < wStart) {
+            return startChar.toFloat()
+        }
+        if (positionMs <= wEnd) {
+            val frac = ((positionMs - wStart).toFloat() / (wEnd - wStart).toFloat()).coerceIn(0f, 1f)
+            return startChar.toFloat() + frac * (endChar - startChar).toFloat()
+        }
+    }
+    return text.length.toFloat() + 2f
+}
+
+@Composable
+internal fun NowPlayingScreen(
+    state: NowPlayingState,
+    isPlaying: Boolean,
+    positionMsProvider: () -> Long,
+    durationMs: Long,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    ambientBackdrop: Boolean,
+    dynamicAccent: Boolean,
+    showTimeLeft: Boolean,
+    keepScreenOn: Boolean,
+    coverTint: CoverTint? = null,
+    trackId: String? = null,
+    trackProvider: String? = null,
+    localContentUri: Uri? = null,
+    lyricsEnabled: Boolean = true,
+    karaokeLyrics: Boolean = true,
+    blurLyrics: Boolean = true,
+    scrollPlainLyrics: Boolean = true,
+    romanizedLyrics: Boolean = false,
+    romanizationScripts: Set<String> = DEFAULT_ROMANIZATION_SCRIPTS,
+    fullscreenLyricsScale: Float = 1.0f,
+    lyricsForLocalFiles: Boolean = true,
+    lyricsWordSyncedFirst: Boolean = false,
+    lyricsProviderOrder: List<String> = DEFAULT_LYRICS_PROVIDERS,
+    enabledLyricsProviders: Set<String> = DEFAULT_LYRICS_PROVIDERS.toSet(),
+    isOpen: Boolean = true,
+    isObscured: Boolean = false,
+    expandProgressProvider: () -> Float = { 1f },
+    miniArtBounds: Rect? = null,
+    activeTab: NowPlayingTab = NowPlayingTab.Artwork,
+    onActiveTabChange: (NowPlayingTab) -> Unit = {},
+    onDismiss: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    queueContent: @Composable () -> Unit = {},
+    eqEnabled: Boolean = false,
+    onOpenEqualizer: () -> Unit = {},
+    sleepTimerActive: Boolean = false,
+    onOpenSleepTimer: () -> Unit = {},
+    outputDevice: AudioRouteDevice? = null,
+    outputOverrideActive: Boolean = false,
+    onOpenOutputPicker: (() -> Unit)? = null,
+    dataDir: String = "",
+    visualizerStyle: String = VisualizerStyleOption.None.id,
+    skipRanges: List<Pair<Float, Float>> = emptyList(),
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onArtistClick: (() -> Unit)? = null,
+    onAlbumClick: (() -> Unit)? = null,
+    onViewTrackDetails: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val appStrings = LocalAppStrings.current
+    val s3 = remember(appStrings.localeTag) { stage3StringsFor(appStrings.localeTag) }
+    val resolvedDataDir = remember(dataDir, context) { dataDir.ifBlank { context.filesDir.absolutePath } }
+    var isSeeking by remember { mutableStateOf(false) }
+    var sliderFraction by remember { mutableFloatStateOf(0f) }
+    val paletteIsDark = KasanaThemeState.palette.isDark
+    val paletteProgressBar = KasanaProgressBar
+    val targetAccent = if (dynamicAccent && coverTint != null) {
+        coverTint.accentForPalette(paletteIsDark)
+    } else {
+        paletteProgressBar
+    }
+    val lyricsFetchKey = remember(
+        state.mediaId,
+        trackId,
+        trackProvider,
+        lyricsForLocalFiles,
+        lyricsWordSyncedFirst,
+        lyricsProviderOrder,
+        enabledLyricsProviders,
+    ) {
+        listOf(
+            state.mediaId,
+            trackId.orEmpty(),
+            trackProvider.orEmpty(),
+            lyricsForLocalFiles.toString(),
+            lyricsWordSyncedFirst.toString(),
+            lyricsProviderOrder.joinToString(","),
+            enabledLyricsProviders.sorted().joinToString(","),
+        )
+    }
+    var lyricsState by remember(lyricsFetchKey) { mutableStateOf<LyricsUiState>(LyricsUiState.Idle) }
+    val dragScope = rememberCoroutineScope()
+    var isDraggingSheet by remember { mutableStateOf(false) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dismissStartDragY by remember { mutableFloatStateOf(0f) }
+    val coverSlotHolder = remember { BoundsHolder() }
+    val dragYHolder = remember { FloatHolder() }
+    val snapBackAnim = remember { Animatable(0f) }
+    val coverFlightShape = remember { RoundedCornerShape(12.dp) }
+    val coverFlightCornerHolder = remember { FloatHolder() }
+    LaunchedEffect(isOpen) {
+        if (isOpen) {
+            dismissStartDragY = 0f
+            dragOffsetY = 0f
+            isDraggingSheet = false
+            snapBackAnim.snapTo(0f)
+        }
+    }
+
+    DisposableEffect(view, keepScreenOn, isOpen, isObscured) {
+        val previous = view.keepScreenOn
+        if (keepScreenOn && isOpen && !isObscured) {
+            view.keepScreenOn = true
+        }
+        onDispose {
+            view.keepScreenOn = previous
+        }
+    }
+
+    val coverScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1.0f else 0.94f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "coverPauseScale",
+    )
+
+    val safeDuration = durationMs.coerceAtLeast(0L)
+    val currentPositionProvider by rememberUpdatedState(positionMsProvider)
+    val clampedPositionProvider = remember(safeDuration) {
+        {
+            if (isSeeking) {
+                (sliderFraction * safeDuration).toLong()
+            } else {
+                currentPositionProvider().coerceIn(0L, safeDuration)
+            }
+        }
+    }
+    val scrubberFractionProvider = remember(safeDuration) {
+        {
+            if (isSeeking) {
+                sliderFraction
+            } else if (safeDuration > 0L) {
+                currentPositionProvider().coerceIn(0L, safeDuration).toFloat() / safeDuration.toFloat()
+            } else {
+                0f
+            }
+        }
+    }
+
+    val resolvedTab = if (activeTab == NowPlayingTab.Lyrics && !lyricsEnabled) {
+        NowPlayingTab.Artwork
+    } else {
+        activeTab
+    }
+    val showLyrics = resolvedTab == NowPlayingTab.Lyrics
+    val showPanel = resolvedTab != NowPlayingTab.Artwork
+    var lastPanelTab by remember { mutableStateOf(NowPlayingTab.Lyrics) }
+    if (resolvedTab != NowPlayingTab.Artwork) {
+        lastPanelTab = resolvedTab
+    }
+
+    // Single synchronized transition drives cover/panel viewport, compact header, and controls.
+    val panelProgress by animateFloatAsState(
+        targetValue = if (showPanel) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "panelProgress",
+    )
+
+    LaunchedEffect(lyricsFetchKey, showLyrics, lyricsEnabled) {
+        if (!lyricsEnabled) {
+            lyricsState = LyricsUiState.Idle
+            return@LaunchedEffect
+        }
+        if (!showLyrics) return@LaunchedEffect
+        if (lyricsState is LyricsUiState.Loaded || lyricsState is LyricsUiState.NotFound) {
+            return@LaunchedEffect
+        }
+        if (enabledLyricsProviders.isEmpty()) {
+            lyricsState = LyricsUiState.NotFound
+            return@LaunchedEffect
+        }
+        lyricsState = LyricsUiState.Loading
+        val durationSecs = (safeDuration / 1000L).coerceAtLeast(0L).toULong()
+        val fetched = withContext(Dispatchers.IO) {
+            var localFd: Int? = null
+            if (localContentUri != null && "Local" in enabledLyricsProviders && trackProvider == "offline") {
+                runCatching {
+                    val pfd = context.contentResolver.openFileDescriptor(localContentUri, "r")
+                    if (pfd != null) {
+                        localFd = try {
+                            pfd.detachFd()
+                        } catch (err: Throwable) {
+                            runCatching { pfd.close() }
+                            null
+                        }
+                    }
+                }
+            }
+            val request = LyricsQueryRequest(
+                title = state.title,
+                artist = state.artist,
+                album = state.album.ifBlank { null },
+                durationSecs = durationSecs,
+                trackId = trackId,
+                trackProvider = trackProvider,
+                localFd = localFd,
+                lookupLocal = lyricsForLocalFiles,
+                wordSyncedFirst = lyricsWordSyncedFirst,
+                providerPriority = lyricsProviderOrder,
+                enabledProviders = enabledLyricsProviders.toList(),
+            )
+            runCatching {
+                fetchLyrics(
+                    dataDir = resolvedDataDir,
+                    request = request,
+                )
+            }.getOrNull()
+        }
+        lyricsState = if (fetched != null && (fetched.lines.isNotEmpty() || fetched.isInstrumental)) {
+            LyricsUiState.Loaded(fetched)
+        } else {
+            LyricsUiState.NotFound
+        }
+    }
+
+    val accentColor by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 320),
+        label = "coverAccent",
+    )
+
+
+
+    BackHandler(enabled = isOpen) {
+        if (resolvedTab != NowPlayingTab.Artwork) {
+            onActiveTabChange(NowPlayingTab.Artwork)
+        } else {
+            onDismiss()
+        }
+    }
+
+    // Root container intentionally has NO clickable() so empty space never triggers a ripple.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (isOpen) {
+                    Modifier.pointerInput(onDismiss) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            val touchSlop = viewConfiguration.touchSlop
+                            val velocityTracker = VelocityTracker()
+                            var pendingDrag = 0f
+                            var draggingSheet = false
+                            var totalDrag = 0f
+                            val completed = verticalDrag(down.id) { change ->
+                                if (change.isConsumed) return@verticalDrag
+                                val delta = change.positionChange().y
+                                if (!draggingSheet) {
+                                    pendingDrag += delta
+                                    if (pendingDrag > touchSlop) {
+                                        val baseDrag = snapBackAnim.value
+                                        dragScope.launch { snapBackAnim.stop() }
+                                        draggingSheet = true
+                                        isDraggingSheet = true
+                                        totalDrag = (baseDrag + pendingDrag - touchSlop).coerceAtLeast(0f)
+                                        dragOffsetY = totalDrag
+                                        velocityTracker.addPosition(change.uptimeMillis, Offset(0f, totalDrag))
+                                        change.consume()
+                                    } else if (pendingDrag < -touchSlop) {
+                                        return@verticalDrag
+                                    }
+                                } else {
+                                    totalDrag = (totalDrag + delta).coerceAtLeast(0f)
+                                    dragOffsetY = totalDrag
+                                    velocityTracker.addPosition(change.uptimeMillis, Offset(0f, totalDrag))
+                                    change.consume()
+                                }
+                            }
+                            val velocityY = velocityTracker.calculateVelocity().y
+                            if (completed && draggingSheet && (totalDrag > 160f || (totalDrag > 48f && velocityY > 750f))) {
+                                dismissStartDragY = totalDrag
+                                dragOffsetY = 0f
+                                isDraggingSheet = false
+                                onDismiss()
+                            } else if (draggingSheet && totalDrag > 0f) {
+                                val startY = totalDrag
+                                dragScope.launch {
+                                    snapBackAnim.snapTo(startY)
+                                    isDraggingSheet = false
+                                    dragOffsetY = 0f
+                                    snapBackAnim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                }
+                            } else {
+                                isDraggingSheet = false
+                                dragOffsetY = 0f
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .graphicsLayer {
+                    val p = expandProgressProvider().coerceIn(0f, 1f)
+                    val currentY = when {
+                        !isOpen -> dismissStartDragY
+                        isDraggingSheet -> dragOffsetY
+                        else -> snapBackAnim.value
+                    }
+                    val dragDim = (1f - (currentY / 900f)).coerceIn(0.6f, 1f)
+                    alpha = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f) * dragDim
+                }
+                .background(KasanaBg),
+        ) {
+            if (ambientBackdrop) {
+                val ambientColors = remember(KasanaBg, paletteIsDark, coverTint) {
+                    resolveAmbientColors(
+                        background = KasanaBg,
+                        isDark = paletteIsDark,
+                        coverTint = coverTint,
+                    )
+                }
+                AmbientWavesBackdrop(
+                    ambientColors = ambientColors,
+                    stageBackground = KasanaBg,
+                    paletteIsDark = paletteIsDark,
+                    panelProgressProvider = { panelProgress },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            if (dataDir.isNotEmpty()) {
+                val resolvedVisualizerStyle = remember(visualizerStyle) {
+                    VisualizerStyleOption.fromId(visualizerStyle)
+                }
+                NowPlayingVisualizer(
+                    dataDir = dataDir,
+                    style = resolvedVisualizerStyle,
+                    isOpen = isOpen && !isObscured && resolvedTab == NowPlayingTab.Artwork,
+                    isPlaying = isPlaying,
+                    accentColor = accentColor,
+                    paletteIsDark = paletteIsDark,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .graphicsLayer {
+                            alpha = (1f - panelProgress * 1.4f).coerceIn(0f, 1f)
+                        },
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset {
+                    val y = when {
+                        !isOpen -> dismissStartDragY
+                        isDraggingSheet -> dragOffsetY
+                        else -> snapBackAnim.value
+                    }
+                    dragYHolder.value = y
+                    IntOffset(0, y.roundToInt())
+                }
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .graphicsLayer {
+                        val p = expandProgressProvider().coerceIn(0f, 1f)
+                        alpha = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                        translationY = (1f - p) * 20.dp.toPx()
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_kasana_chevron_down),
+                        contentDescription = "Collapse player",
+                        tint = KasanaTextSecondary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .graphicsLayer { alpha = panelProgress },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = state.title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = KasanaTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = state.artist,
+                            fontSize = 12.sp,
+                            color = KasanaTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (onOpenOutputPicker != null && outputDevice != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (outputOverrideActive) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                                .then(
+                                    if (outputOverrideActive) {
+                                        Modifier.border(
+                                            1.dp,
+                                            accentColor.copy(alpha = 0.35f),
+                                            CircleShape,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onOpenOutputPicker,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(audioRouteIconRes(outputDevice)),
+                                contentDescription = outputDevice.name,
+                                tint = if (outputOverrideActive) accentColor else KasanaTextSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (sleepTimerActive) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                            .then(
+                                if (sleepTimerActive) {
+                                    Modifier.border(
+                                        1.dp,
+                                        accentColor.copy(alpha = 0.35f),
+                                        CircleShape,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onOpenSleepTimer,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kasana_sleep),
+                            contentDescription = appStrings.sleepTimerTitle,
+                            tint = if (sleepTimerActive) accentColor else KasanaTextSecondary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (eqEnabled) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                            .then(
+                                if (eqEnabled) {
+                                    Modifier.border(
+                                        1.dp,
+                                        accentColor.copy(alpha = 0.35f),
+                                        CircleShape,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onOpenEqualizer,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kasana_equalizer),
+                            contentDescription = "Equalizer",
+                            tint = if (eqEnabled) accentColor else KasanaTextSecondary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+
+                    if (onViewTrackDetails != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onViewTrackDetails,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_info),
+                                contentDescription = null,
+                                tint = KasanaTextSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Single-pass Deck Layout interpolates smoothly between centered cover geometry (0f)
+            // and full-height lyrics viewport with 16.dp bottom clearance above scrubber (1f).
+            Layout(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth()
+                    .weight(1f),
+                content = {
+                    // Child 0: Cover art / LyricsDeck viewport
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (panelProgress < 0.99f) {
+                            val coverAlpha = (1f - panelProgress * 1.4f).coerceIn(0f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = coverAlpha },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .onGloballyPositioned { coords ->
+                                            coverSlotHolder.rect = coords.boundsInRoot().translate(0f, -dragYHolder.value)
+                                        },
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                val p = expandProgressProvider().coerceIn(0f, 1f)
+                                                val mini = miniArtBounds
+                                                val slot = coverSlotHolder.rect
+                                                val canFly = mini != null && slot != null && slot.width > 1f && mini.width > 1f
+                                                val targetScale = if (canFly) (mini!!.width / slot!!.width).coerceIn(0.05f, 1f) else 1f
+                                                val flightScale = targetScale + (1f - targetScale) * p
+                                                val effectivePauseScale = 1f + (coverScale - 1f) * p
+                                                val s = flightScale * effectivePauseScale
+                                                scaleX = s
+                                                scaleY = s
+                                                val miniCornerPx = 6.dp.toPx()
+                                                val fullCornerPx = 12.dp.toPx()
+                                                val unscaledCornerPx = if (canFly && p < 0.999f) {
+                                                    val visualCornerPx = miniCornerPx + (fullCornerPx - miniCornerPx) * p
+                                                    (visualCornerPx / flightScale.coerceAtLeast(0.05f))
+                                                        .coerceAtMost(size.minDimension * 0.5f)
+                                                } else {
+                                                    fullCornerPx
+                                                }
+                                                coverFlightCornerHolder.value = unscaledCornerPx
+                                                shape = if (canFly && p < 0.999f) {
+                                                    RoundedCornerShape(unscaledCornerPx)
+                                                } else {
+                                                    coverFlightShape
+                                                }
+                                                clip = true
+                                                if (canFly && p < 0.999f) {
+                                                    val inv = 1f - p
+                                                    val currentY = when {
+                                                        !isOpen -> dismissStartDragY
+                                                        isDraggingSheet -> dragOffsetY
+                                                        else -> snapBackAnim.value
+                                                    }
+                                                    translationX = (mini!!.center.x - slot!!.center.x) * inv
+                                                    translationY = (mini.center.y - slot.center.y - currentY) * inv
+                                                } else if (!canFly && p < 0.999f) {
+                                                    translationY = (1f - p) * size.height * 0.35f
+                                                    alpha = p
+                                                }
+                                            }
+                                            .drawWithContent {
+                                                drawContent()
+                                                val p = expandProgressProvider().coerceIn(0f, 1f)
+                                                if (p > 0.02f) {
+                                                    val cornerPx = coverFlightCornerHolder.value.takeIf { it > 0f } ?: 12.dp.toPx()
+                                                    drawRoundRect(
+                                                        color = KasanaTextPrimary.copy(alpha = 0.10f * p),
+                                                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                                        style = Stroke(width = 1.dp.toPx()),
+                                                    )
+                                                }
+                                            },
+                                    ) {
+                                        AlbumArt(
+                                            uri = state.artworkUri,
+                                            modifier = Modifier.fillMaxSize(),
+                                            cornerRadius = 0.dp,
+                                            iconSize = 84.dp,
+                                            isActive = true,
+                                            crossfade = false,
+                                            imageSizePx = 1024,
+                                            retainPreviousOnReload = true,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (panelProgress > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = expandProgressProvider().coerceIn(0f, 1f)
+                                        val cAlpha = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                                        alpha = ((panelProgress - 0.15f) / 0.85f).coerceIn(0f, 1f) * cAlpha
+                                        translationY = (1f - p) * 28.dp.toPx()
+                                    },
+                            ) {
+                                Crossfade(
+                                    targetState = lastPanelTab,
+                                    animationSpec = tween(durationMillis = 200),
+                                    label = "nowPlayingPanel",
+                                    modifier = Modifier.fillMaxSize(),
+                                ) { panelTab ->
+                                    when (panelTab) {
+                                        NowPlayingTab.Lyrics -> if (lyricsEnabled) {
+                                            LyricsDeck(
+                                                state = lyricsState,
+                                                positionMsProvider = clampedPositionProvider,
+                                                isPlaying = isPlaying,
+                                                isSeeking = isSeeking,
+                                                totalDurationMs = safeDuration,
+                                                karaokeLyrics = karaokeLyrics,
+                                                blurLyrics = blurLyrics && panelProgress > 0.98f,
+                                                scrollPlainLyrics = scrollPlainLyrics,
+                                                romanizedLyrics = romanizedLyrics,
+                                                romanizationScripts = romanizationScripts,
+                                                textScale = fullscreenLyricsScale,
+                                                accentColor = accentColor,
+                                                s3 = s3,
+                                                onOpenUrl = { url ->
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                    }
+                                                },
+                                                onSeekTo = onSeekTo,
+                                            )
+                                        }
+                                        NowPlayingTab.Queue -> queueContent()
+                                        NowPlayingTab.Artwork -> Unit
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Child 1: Large cover-mode track title & artist block
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val p = expandProgressProvider().coerceIn(0f, 1f)
+                                val cAlpha = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                                alpha = (1f - panelProgress * 1.6f).coerceIn(0f, 1f) * cAlpha
+                                translationY = (1f - p) * 28.dp.toPx()
+                            },
+                    ) {
+                        Spacer(modifier = Modifier.height(22.dp))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = state.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = KasanaTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (onToggleFavorite != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 32.dp, height = 28.dp)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = onToggleFavorite,
+                                            ),
+                                        contentAlignment = Alignment.CenterEnd,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (isFavorite) R.drawable.ic_kasana_heart_filled else R.drawable.ic_kasana_heart,
+                                            ),
+                                            contentDescription = if (isFavorite) {
+                                                appStrings.removeFromFavoritesAction
+                                            } else {
+                                                appStrings.addToFavoritesAction
+                                            },
+                                            tint = if (isFavorite) KasanaDanger else KasanaTextSecondary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .then(
+                                                if (onArtistClick != null) {
+                                                    Modifier.clickable(onClick = onArtistClick)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .padding(vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = state.artist,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = KasanaTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (onArtistClick != null) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_kasana_chevron_right),
+                                                contentDescription = LocalAppStrings.current.goToArtistAction,
+                                                tint = KasanaTextMuted,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                            }
+                            if (state.album.isNotBlank() && onAlbumClick != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .clickable(onClick = onAlbumClick)
+                                        .padding(vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_kasana_albums),
+                                        contentDescription = null,
+                                        tint = KasanaTextMuted,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = state.album,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = KasanaTextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_kasana_chevron_right),
+                                        contentDescription = LocalAppStrings.current.goToAlbumAction,
+                                        tint = KasanaTextMuted,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // Child 2: Scrubber + clocks + playback controls
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val p = expandProgressProvider().coerceIn(0f, 1f)
+                                val cAlpha = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                                alpha = (1f - 0.10f * panelProgress) * cAlpha
+                                translationY = (1f - p) * 32.dp.toPx()
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                    KasanaScrubber(
+                        fractionProvider = scrubberFractionProvider,
+                        enabled = safeDuration > 0L,
+                        isSeeking = isSeeking,
+                        accentColor = accentColor,
+                        skipRanges = skipRanges,
+                        onSeekStartOrUpdate = { value ->
+                            isSeeking = true
+                            sliderFraction = value
+                        },
+                        onSeekCommit = {
+                            if (safeDuration > 0L) {
+                                val target = (sliderFraction * safeDuration).toLong()
+                                onSeekTo(target)
+                            }
+                            isSeeking = false
+                        },
+                    )
+
+                    NowPlayingClocks(
+                        positionMsProvider = clampedPositionProvider,
+                        safeDuration = safeDuration,
+                        showTimeLeft = showTimeLeft,
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val controlScaleModifier = Modifier.graphicsLayer {
+                        val s = 1f - 0.16f * panelProgress
+                        scaleX = s
+                        scaleY = s
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val shuffleTint by animateColorAsState(
+                            targetValue = if (shuffleEnabled) accentColor else KasanaTextSecondary,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "shuffleTint",
+                        )
+                        val shuffleDotProgress by animateFloatAsState(
+                            targetValue = if (shuffleEnabled) 1f else 0f,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "shuffleDot",
+                        )
+                        IconButton(
+                            onClick = onToggleShuffle,
+                            modifier = Modifier.size(44.dp).then(controlScaleModifier),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_kasana_shuffle),
+                                    contentDescription = "Shuffle",
+                                    tint = shuffleTint,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(20.dp),
+                                )
+                                if (shuffleDotProgress > 0.01f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .offset(y = 15.dp)
+                                            .size(4.dp)
+                                            .graphicsLayer {
+                                                alpha = shuffleDotProgress
+                                                scaleX = shuffleDotProgress
+                                                scaleY = shuffleDotProgress
+                                            }
+                                            .clip(CircleShape)
+                                            .background(accentColor),
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onPrevious,
+                            modifier = Modifier.size(48.dp).then(controlScaleModifier),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_prev),
+                                contentDescription = "Previous track",
+                                tint = KasanaTextPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onTogglePlayPause,
+                            modifier = Modifier.size(56.dp).then(controlScaleModifier),
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isPlaying) R.drawable.ic_kasana_pause_outline else R.drawable.ic_kasana_play_outline,
+                                ),
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = KasanaTextPrimary,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onNext,
+                            modifier = Modifier.size(48.dp).then(controlScaleModifier),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_next),
+                                contentDescription = "Next track",
+                                tint = KasanaTextPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+
+                        val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                        val repeatTint by animateColorAsState(
+                            targetValue = if (repeatActive) accentColor else KasanaTextSecondary,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "repeatTint",
+                        )
+                        val repeatDotProgress by animateFloatAsState(
+                            targetValue = if (repeatActive) 1f else 0f,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "repeatDot",
+                        )
+                        IconButton(
+                            onClick = onCycleRepeat,
+                            modifier = Modifier.size(44.dp).then(controlScaleModifier),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                            R.drawable.ic_kasana_repeat_one
+                                        } else {
+                                            R.drawable.ic_kasana_repeat
+                                        },
+                                    ),
+                                    contentDescription = "Repeat",
+                                    tint = repeatTint,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(20.dp),
+                                )
+                                if (repeatDotProgress > 0.01f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .offset(y = 15.dp)
+                                            .size(4.dp)
+                                            .graphicsLayer {
+                                                alpha = repeatDotProgress
+                                                scaleX = repeatDotProgress
+                                                scaleY = repeatDotProgress
+                                            }
+                                            .clip(CircleShape)
+                                            .background(accentColor),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                }
+                },
+            ) { measurables, constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val looseWidth = Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = height)
+
+                val titlePlaceable = measurables[1].measure(looseWidth)
+                val controlsPlaceable = measurables[2].measure(looseWidth)
+
+                val t = panelProgress
+                val maxCoverH = (height - titlePlaceable.height - controlsPlaceable.height).coerceAtLeast(0)
+                val coverH = width.coerceAtMost(maxCoverH)
+                val coverFreeH = (height - coverH - titlePlaceable.height - controlsPlaceable.height).coerceAtLeast(0)
+                val coverTopY = (coverFreeH * 0.62f).roundToInt()
+                val coverBottomY = coverTopY + coverH + titlePlaceable.height + controlsPlaceable.height
+
+                val lyricsTopY = 8.dp.roundToPx()
+                val lyricsBottomGapPx = (16.dp.roundToPx() * t).roundToInt()
+
+                val topY = (coverTopY + (lyricsTopY - coverTopY) * t).roundToInt()
+                val bottomY = (coverBottomY + (height - coverBottomY) * t).roundToInt()
+                val visibleTitleH = (titlePlaceable.height * (1f - t)).roundToInt()
+                val mediaH = (bottomY - topY - visibleTitleH - lyricsBottomGapPx - controlsPlaceable.height)
+                    .coerceAtLeast(0)
+
+                val mediaPlaceable = measurables[0].measure(Constraints.fixed(width, mediaH))
+
+                layout(width, height) {
+                    mediaPlaceable.placeRelative(0, topY, zIndex = 1f)
+                    if (visibleTitleH > 0) {
+                        titlePlaceable.placeRelative(0, topY + mediaH)
+                    }
+                    controlsPlaceable.placeRelative(
+                        0,
+                        topY + mediaH + visibleTitleH + lyricsBottomGapPx,
+                    )
+                }
+            }
+
+            NowPlayingModePill(
+                activeTab = resolvedTab,
+                lyricsEnabled = lyricsEnabled,
+                paletteIsDark = paletteIsDark,
+                accentColor = accentColor,
+                hasDynamicAccent = dynamicAccent && coverTint != null,
+                onSelectTab = onActiveTabChange,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .graphicsLayer {
+                        val p = expandProgressProvider().coerceIn(0f, 1f)
+                        alpha = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                        translationY = (1f - p) * 32.dp.toPx()
+                    },
+            )
+        }
+    }
+}
+
+private const val INSTRUMENTAL_BREAK_MIN_MS = 5_000L
+
+private sealed interface LyricDisplayItem {
+    data class Line(val lineIndex: Int, val line: uniffi.kasana_ffi.LyricsLine) : LyricDisplayItem
+    data class Break(val startMs: Long, val endMs: Long) : LyricDisplayItem
+}
+
+private fun buildLyricDisplayItems(data: LyricsData): List<LyricDisplayItem> {
+    if (!data.isSynced || data.lines.isEmpty()) {
+        return data.lines.mapIndexed { idx, line -> LyricDisplayItem.Line(idx, line) }
+    }
+    return buildList(data.lines.size + 4) {
+        val firstStart = data.lines.first().timeMs.toLong()
+        if (firstStart >= INSTRUMENTAL_BREAK_MIN_MS) {
+            add(LyricDisplayItem.Break(0L, firstStart))
+        }
+        data.lines.forEachIndexed { idx, line ->
+            val startMs = line.timeMs.toLong()
+            val nextStartMs = data.lines.getOrNull(idx + 1)?.timeMs?.toLong()
+            if (line.text.isBlank()) {
+                if (nextStartMs != null && nextStartMs - startMs >= INSTRUMENTAL_BREAK_MIN_MS) {
+                    add(LyricDisplayItem.Break(startMs, nextStartMs))
+                }
+                return@forEachIndexed
+            }
+            add(LyricDisplayItem.Line(idx, line))
+            if (nextStartMs != null) {
+                val sungEndMs = line.endMs?.toLong()?.takeIf { it > startMs }
+                    ?: line.words.lastOrNull()?.endMs?.toLong()?.takeIf { it > startMs }
+                if (sungEndMs != null && nextStartMs - sungEndMs >= INSTRUMENTAL_BREAK_MIN_MS) {
+                    add(LyricDisplayItem.Break(sungEndMs, nextStartMs))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsDeck(
+    state: LyricsUiState,
+    positionMsProvider: () -> Long,
+    isPlaying: Boolean,
+    isSeeking: Boolean,
+    totalDurationMs: Long,
+    karaokeLyrics: Boolean,
+    blurLyrics: Boolean,
+    scrollPlainLyrics: Boolean,
+    romanizedLyrics: Boolean,
+    romanizationScripts: Set<String>,
+    textScale: Float,
+    accentColor: Color,
+    s3: Stage3Strings,
+    onOpenUrl: (String) -> Unit,
+    onSeekTo: (Long) -> Unit,
+) {
+    val scale = textScale.coerceIn(MIN_LYRICS_SCALE, MAX_LYRICS_SCALE)
+    val mainFontSize = (18f * scale).sp
+    val mainLineHeight = (25f * scale).sp
+    val secondaryFontSize = (14f * scale).sp
+    val secondaryLineHeight = (20f * scale).sp
+    val romanizedFontSize = (13f * scale).sp
+    val romanizedLineHeight = (18f * scale).sp
+
+    when (state) {
+        LyricsUiState.Idle,
+        LyricsUiState.Loading -> {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = s3.lyricsLoading,
+                    fontSize = 14.sp,
+                    color = KasanaTextSecondary,
+                )
+            }
+        }
+
+        LyricsUiState.NotFound -> {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = s3.lyricsMissing,
+                    fontSize = 14.sp,
+                    color = KasanaTextSecondary,
+                )
+            }
+        }
+
+        is LyricsUiState.Loaded -> {
+            val data = state.data
+            if (data.isInstrumental && data.lines.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_kasana_music_note),
+                        contentDescription = null,
+                        tint = KasanaTextSecondary,
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = s3.lyricsInstrumental,
+                        fontSize = 15.sp,
+                        color = KasanaTextSecondary,
+                    )
+                }
+                return
+            }
+
+            val listState = rememberLazyListState()
+            var hasPositioned by remember(data) { mutableStateOf(false) }
+            var isUserBrowsing by remember(data) { mutableStateOf(false) }
+            var needsReturnSnap by remember(data) { mutableStateOf(false) }
+            val userScrollPauseConnection = remember(data) {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (source == NestedScrollSource.UserInput) {
+                            isUserBrowsing = true
+                        }
+                        return Offset.Zero
+                    }
+                }
+            }
+            var smoothPositionMs by remember(data) { mutableLongStateOf(positionMsProvider()) }
+            val currentPosProvider by rememberUpdatedState(positionMsProvider)
+            LaunchedEffect(data, isPlaying, isSeeking, totalDurationMs) {
+                val initial = currentPosProvider()
+                smoothPositionMs = initial
+                if (!isPlaying || isSeeking) {
+                    snapshotFlow { currentPosProvider() }.collect { pos ->
+                        smoothPositionMs = pos
+                    }
+                    return@LaunchedEffect
+                }
+                var anchorPos = initial
+                var anchorNanos = 0L
+                var lastPolled = initial
+                while (true) {
+                    withFrameNanos { frameNanos ->
+                        val polled = currentPosProvider()
+                        if (polled != lastPolled) {
+                            lastPolled = polled
+                            val expected = if (anchorNanos == 0L) {
+                                polled
+                            } else {
+                                anchorPos + (frameNanos - anchorNanos) / 1_000_000L
+                            }
+                            if (anchorNanos == 0L || abs(polled - expected) > 180L) {
+                                anchorPos = polled
+                                anchorNanos = frameNanos
+                            }
+                        }
+                        if (anchorNanos == 0L) {
+                            anchorNanos = frameNanos
+                        }
+                        val next = anchorPos + (frameNanos - anchorNanos) / 1_000_000L
+                        smoothPositionMs = if (totalDurationMs > 0L) next.coerceIn(0L, totalDurationMs) else next
+                    }
+                }
+            }
+            val displayItems = remember(data) { buildLyricDisplayItems(data) }
+            val activeIndex by remember(displayItems, data.isSynced) {
+                derivedStateOf {
+                    if (!data.isSynced || displayItems.isEmpty()) {
+                        -1
+                    } else {
+                        val pos = smoothPositionMs
+                        var found = -1
+                        for (i in displayItems.indices) {
+                            when (val item = displayItems[i]) {
+                                is LyricDisplayItem.Break -> {
+                                    if (pos >= item.startMs && pos < item.endMs) {
+                                        return@derivedStateOf i
+                                    }
+                                }
+                                is LyricDisplayItem.Line -> {
+                                    if (item.line.timeMs.toLong() <= pos) {
+                                        found = i
+                                    } else {
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        found
+                    }
+                }
+            }
+            val plainTargetIndex by remember(displayItems, data.isSynced, totalDurationMs, scrollPlainLyrics) {
+                derivedStateOf {
+                    if (data.isSynced || !scrollPlainLyrics || displayItems.isEmpty() || totalDurationMs <= 0L) {
+                        -1
+                    } else {
+                        val frac = (smoothPositionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+                        (frac * (displayItems.size - 1)).roundToInt().coerceIn(0, displayItems.lastIndex)
+                    }
+                }
+            }
+            val scrollTargetIndex = if (data.isSynced) activeIndex else plainTargetIndex
+            val isTargetAbove by remember(scrollTargetIndex) {
+                derivedStateOf {
+                    if (scrollTargetIndex < 0) {
+                        true
+                    } else {
+                        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scrollTargetIndex }
+                        if (visible != null) {
+                            val anchor = (listState.layoutInfo.viewportSize.height * 0.28f).roundToInt()
+                            visible.offset < anchor
+                        } else {
+                            scrollTargetIndex < listState.firstVisibleItemIndex
+                        }
+                    }
+                }
+            }
+
+            LaunchedEffect(scrollTargetIndex, isUserBrowsing, data) {
+                if (scrollTargetIndex < 0) {
+                    needsReturnSnap = false
+                    return@LaunchedEffect
+                }
+                if (isUserBrowsing) return@LaunchedEffect
+                val viewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }
+                    ?: snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+                val targetOffset = (viewportHeight * 0.28f).roundToInt()
+                if (!hasPositioned) {
+                    hasPositioned = true
+                    needsReturnSnap = false
+                    listState.scrollToItem(index = scrollTargetIndex, scrollOffset = -targetOffset)
+                    return@LaunchedEffect
+                }
+                if (needsReturnSnap) {
+                    val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scrollTargetIndex }
+                    if (visibleItem == null) {
+                        val firstVis = listState.firstVisibleItemIndex
+                        if (abs(scrollTargetIndex - firstVis) > 3) {
+                            val preJumpIndex = if (firstVis < scrollTargetIndex) {
+                                (scrollTargetIndex - 3).coerceAtLeast(0)
+                            } else {
+                                (scrollTargetIndex + 3).coerceAtMost(displayItems.lastIndex)
+                            }
+                            listState.scrollToItem(index = preJumpIndex, scrollOffset = -targetOffset)
+                            withFrameNanos { }
+                        }
+                    }
+                    val targetVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scrollTargetIndex }
+                    if (targetVisible != null) {
+                        val delta = (targetVisible.offset - targetOffset).toFloat()
+                        if (abs(delta) > 1f) {
+                            listState.animateScrollBy(
+                                value = delta,
+                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    } else {
+                        listState.animateScrollToItem(index = scrollTargetIndex, scrollOffset = -targetOffset)
+                    }
+                    needsReturnSnap = false
+                    return@LaunchedEffect
+                }
+                val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scrollTargetIndex }
+                if (visibleItem != null) {
+                    val delta = (visibleItem.offset - targetOffset).toFloat()
+                    if (abs(delta) > 1f) {
+                        listState.animateScrollBy(
+                            value = delta,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = 140f,
+                                visibilityThreshold = 0.5f,
+                            ),
+                        )
+                    }
+                } else {
+                    listState.animateScrollToItem(index = scrollTargetIndex, scrollOffset = -targetOffset)
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(userScrollPauseConnection)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.12f to Color.Black,
+                                    0.88f to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                    contentPadding = PaddingValues(top = 44.dp, bottom = 160.dp),
+                    verticalArrangement = Arrangement.spacedBy((16f * scale).coerceAtLeast(12f).dp),
+                ) {
+                    itemsIndexed(displayItems, key = { idx, item ->
+                        when (item) {
+                            is LyricDisplayItem.Line -> "line_${item.lineIndex}"
+                            is LyricDisplayItem.Break -> "break_${item.startMs}_${item.endMs}_$idx"
+                        }
+                    }) { index, displayItem ->
+                    if (displayItem is LyricDisplayItem.Break) {
+                        val isActiveBreak = data.isSynced && index == activeIndex
+                        val span = (displayItem.endMs - displayItem.startMs).coerceAtLeast(1L).toFloat()
+                        val progress = if (isActiveBreak) {
+                            ((smoothPositionMs - displayItem.startMs).toFloat() / span).coerceIn(0f, 1f)
+                        } else if (activeIndex > index) {
+                            1f
+                        } else {
+                            0f
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    if (isUserBrowsing) needsReturnSnap = true
+                                    isUserBrowsing = false
+                                    onSeekTo(displayItem.startMs)
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for (dot in 0 until 3) {
+                                val seg = ((progress - dot / 3f) * 3f).coerceIn(0f, 1f)
+                                val dotAlpha = if (isActiveBreak) 0.24f + 0.76f * seg else 0.24f
+                                val dotScale = if (isActiveBreak) 0.9f + 0.2f * seg else 0.9f
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_kasana_music_note),
+                                    contentDescription = null,
+                                    tint = KasanaTextPrimary.copy(alpha = dotAlpha),
+                                    modifier = Modifier
+                                        .size((18f * scale).coerceIn(14f, 26f).dp)
+                                        .graphicsLayer {
+                                            scaleX = dotScale
+                                            scaleY = dotScale
+                                        },
+                                )
+                            }
+                        }
+                        return@itemsIndexed
+                    }
+                    val lineEntry = displayItem as LyricDisplayItem.Line
+                    val line = lineEntry.line
+                    val lineIdx = lineEntry.lineIndex
+                    val isActive = data.isSynced && index == activeIndex
+                    val lineScale by animateFloatAsState(
+                        targetValue = if (isActive) 1.05f else 1.0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 220f,
+                        ),
+                        label = "lyricLineScale",
+                    )
+                    val activeBlend by animateFloatAsState(
+                        targetValue = if (isActive) 1f else 0f,
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                        label = "lyricActiveBlend",
+                    )
+                    val inactiveTarget = when {
+                        !data.isSynced -> KasanaTextPrimary.copy(alpha = 0.84f)
+                        activeIndex >= 0 && index < activeIndex -> KasanaTextMuted.copy(alpha = 0.42f)
+                        else -> KasanaTextMuted.copy(alpha = 0.52f)
+                    }
+                    val inactiveColor by animateColorAsState(
+                        targetValue = inactiveTarget,
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                        label = "lyricLineColor",
+                    )
+
+                    val lineStartMs = line.timeMs.toLong()
+                    val nextLineStartMs = line.endMs?.toLong()?.takeIf { it > lineStartMs }
+                        ?: if (lineIdx + 1 < data.lines.size) {
+                            data.lines[lineIdx + 1].timeMs.toLong()
+                        } else if (totalDurationMs > lineStartMs) {
+                            totalDurationMs
+                        } else {
+                            lineStartMs + 4500L
+                        }
+
+                    val inlineParsed = remember(line.text, lineStartMs, nextLineStartMs) {
+                        parseInlineTimedLine(line.text, lineStartMs, nextLineStartMs)
+                    }
+                    val cleanDisplayText = inlineParsed?.displayText ?: line.text
+                    val blurDp = if (!isUserBrowsing && !needsReturnSnap && blurLyrics && data.isSynced && activeIndex >= 0 && !isActive) {
+                        val dist = abs(index - activeIndex)
+                        when {
+                            dist <= 0 -> 0.dp
+                            dist == 1 -> 1.dp
+                            dist == 2 -> 2.dp
+                            else -> 3.dp
+                        }
+                    } else {
+                        0.dp
+                    }
+                    val align = if (line.voiceCounter) TextAlign.End else TextAlign.Start
+                    val originX = if (line.voiceCounter) 1f else 0f
+
+                    val lineModifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (line.voiceCounter) 18.dp else 0.dp,
+                            end = if (line.voiceCounter) 0.dp else 18.dp,
+                        )
+                        .then(if (blurDp > 0.1.dp) Modifier.blur(blurDp) else Modifier)
+                        .graphicsLayer {
+                            scaleX = lineScale
+                            scaleY = lineScale
+                            transformOrigin = TransformOrigin(originX, 0.5f)
+                        }
+                        .then(
+                            if (data.isSynced) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    if (isUserBrowsing) {
+                                        needsReturnSnap = true
+                                    }
+                                    isUserBrowsing = false
+                                    onSeekTo(lineStartMs)
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
+
+                    Column(
+                        modifier = lineModifier,
+                        horizontalAlignment = if (line.voiceCounter) Alignment.End else Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        if (isActive || activeBlend > 0.01f) {
+                            val brightColor = lerp(inactiveColor, KasanaTextPrimary, activeBlend)
+                            val dimColor = lerp(inactiveColor, KasanaTextPrimary.copy(alpha = 0.38f), activeBlend)
+
+                            if (karaokeLyrics) {
+                                KaraokeLyricText(
+                                    cleanDisplayText = cleanDisplayText,
+                                    rawLineText = line.text,
+                                    lineWords = line.words,
+                                    inlineParsed = inlineParsed,
+                                    lineStartMs = lineStartMs,
+                                    nextLineStartMs = nextLineStartMs,
+                                    isActive = isActive,
+                                    brightColor = brightColor,
+                                    dimColor = dimColor,
+                                    fontSize = mainFontSize,
+                                    lineHeight = mainLineHeight,
+                                    textAlign = align,
+                                    positionMsProvider = { smoothPositionMs },
+                                )
+                            } else {
+                                Text(
+                                    text = cleanDisplayText,
+                                    fontSize = mainFontSize,
+                                    lineHeight = mainLineHeight,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = brightColor,
+                                    textAlign = align,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = cleanDisplayText,
+                                fontSize = mainFontSize,
+                                lineHeight = mainLineHeight,
+                                fontWeight = FontWeight.SemiBold,
+                                color = inactiveColor,
+                                textAlign = align,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        val lineRomanized = line.romanized
+                        if (romanizedLyrics && !lineRomanized.isNullOrBlank() &&
+                            (line.writingSystem ?: "Other") in romanizationScripts
+                        ) {
+                            Text(
+                                text = lineRomanized,
+                                fontSize = romanizedFontSize,
+                                lineHeight = romanizedLineHeight,
+                                color = if (isActive) {
+                                    KasanaTextSecondary.copy(alpha = 0.92f)
+                                } else {
+                                    inactiveColor.copy(alpha = (inactiveColor.alpha * 0.85f).coerceIn(0.2f, 0.8f))
+                                },
+                                textAlign = align,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        for (lane in line.secondaryLines) {
+                            if (lane.text.isNotBlank()) {
+                                val laneColor = if (isActive) {
+                                    KasanaTextSecondary
+                                } else {
+                                    inactiveColor.copy(alpha = (inactiveColor.alpha * 0.8f).coerceIn(0.2f, 0.75f))
+                                }
+                                Text(
+                                    text = lane.text,
+                                    fontSize = secondaryFontSize,
+                                    lineHeight = secondaryLineHeight,
+                                    color = laneColor,
+                                    textAlign = align,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                val laneRom = lane.romanized
+                                if (romanizedLyrics && !laneRom.isNullOrBlank() &&
+                                    (lane.writingSystem ?: "Other") in romanizationScripts
+                                ) {
+                                    Text(
+                                        text = laneRom,
+                                        fontSize = romanizedFontSize,
+                                        lineHeight = romanizedLineHeight,
+                                        color = laneColor.copy(alpha = 0.8f),
+                                        textAlign = align,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (data.source.isNotBlank() || !data.creditName.isNullOrBlank()) {
+                    item(key = "lyrics_source_footer") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (data.source.isNotBlank()) {
+                                val sourceText = if (data.source == "Local") {
+                                    s3.lyricsSourceLocal
+                                } else {
+                                    s3.formatLyricsSource(lyricsProviderLabel(data.source, s3))
+                                }
+                                Text(
+                                    text = sourceText,
+                                    fontSize = 12.sp,
+                                    color = KasanaTextMuted,
+                                )
+                            }
+                            val credit = data.creditName
+                            if (!credit.isNullOrBlank()) {
+                                val url = data.creditUrl
+                                Text(
+                                    text = credit,
+                                    fontSize = 12.sp,
+                                    color = KasanaTextSecondary,
+                                    modifier = if (!url.isNullOrBlank()) {
+                                        Modifier.clickable { onOpenUrl(url) }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+                AnimatedVisibility(
+                    visible = isUserBrowsing && scrollTargetIndex >= 0,
+                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
+                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f, animationSpec = tween(150)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 4.dp, bottom = 14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(KasanaBg.copy(alpha = 0.84f))
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .border(1.dp, accentColor.copy(alpha = 0.35f), CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                needsReturnSnap = true
+                                isUserBrowsing = false
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isTargetAbove) R.drawable.ic_kasana_arrow_up else R.drawable.ic_kasana_arrow_down,
+                            ),
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingClocks(
+    positionMsProvider: () -> Long,
+    safeDuration: Long,
+    showTimeLeft: Boolean,
+) {
+    val startText by remember(safeDuration) {
+        derivedStateOf {
+            val sec = (positionMsProvider() / 1000L).coerceAtLeast(0L)
+            formatDuration(sec * 1000L)
+        }
+    }
+    val endText by remember(safeDuration, showTimeLeft) {
+        derivedStateOf {
+            if (showTimeLeft && safeDuration > 0L) {
+                val remSec = ((safeDuration - positionMsProvider()).coerceAtLeast(0L) / 1000L)
+                "-${formatDuration(remSec * 1000L)}"
+            } else {
+                formatDuration(safeDuration)
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = startText,
+            style = TextStyle(
+                fontSize = 12.sp,
+                fontFeatureSettings = "tnum",
+            ),
+            color = KasanaTextSecondary,
+        )
+        Text(
+            text = endText,
+            style = TextStyle(
+                fontSize = 12.sp,
+                fontFeatureSettings = "tnum",
+            ),
+            color = KasanaTextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun KaraokeLyricText(
+    cleanDisplayText: String,
+    rawLineText: String,
+    lineWords: List<LyricsWord>,
+    inlineParsed: ParsedInlineLine?,
+    lineStartMs: Long,
+    nextLineStartMs: Long,
+    isActive: Boolean,
+    brightColor: Color,
+    dimColor: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    textAlign: TextAlign,
+    positionMsProvider: () -> Long,
+) {
+    val styledText = if (!isActive) {
+        buildProgressiveLyricString(
+            text = cleanDisplayText,
+            charCursor = cleanDisplayText.length.toFloat() + 2f,
+            brightColor = brightColor,
+            dimColor = dimColor,
+        )
+    } else {
+        val posMs = positionMsProvider()
+        val charCursor = if (inlineParsed != null) {
+            computeInlineCharCursor(inlineParsed, posMs)
+        } else if (lineWords.isNotEmpty() && cleanDisplayText == rawLineText) {
+            computeFfiWordCharCursor(cleanDisplayText, lineWords, posMs)
+        } else {
+            val rawGapMs = (nextLineStartMs - lineStartMs).coerceAtLeast(400L)
+            val estimatedSingDurationMs = (cleanDisplayText.length * 85L).coerceIn(1200L, 6500L)
+            val effectiveSingMs = minOf(estimatedSingDurationMs, rawGapMs)
+            val lineProgress = ((posMs - lineStartMs).toFloat() / effectiveSingMs.toFloat())
+                .coerceIn(0f, 1f)
+            computeWordWeightedCharCursor(cleanDisplayText, lineProgress)
+        }
+        buildProgressiveLyricString(
+            text = cleanDisplayText,
+            charCursor = charCursor,
+            brightColor = brightColor,
+            dimColor = dimColor,
+        )
+    }
+    Text(
+        text = styledText,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = textAlign,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun KasanaScrubber(
+    fractionProvider: () -> Float,
+    enabled: Boolean,
+    isSeeking: Boolean,
+    accentColor: Color,
+    skipRanges: List<Pair<Float, Float>> = emptyList(),
+    onSeekStartOrUpdate: (Float) -> Unit,
+    onSeekCommit: () -> Unit,
+) {
+    val barThickness by animateDpAsState(
+        targetValue = if (isSeeking) 6.dp else 3.dp,
+        animationSpec = tween(durationMillis = 140),
+        label = "scrubberThickness",
+    )
+    val trackEmpty = KasanaTextSecondary.copy(alpha = 0.28f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val width = size.width.coerceAtLeast(1).toFloat()
+                    onSeekStartOrUpdate((down.position.x / width).coerceIn(0f, 1f))
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                        if (change == null) break
+                        if (change.changedToUpIgnoreConsumed()) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        onSeekStartOrUpdate((change.position.x / width).coerceIn(0f, 1f))
+                    }
+                    onSeekCommit()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp),
+        ) {
+            val h = barThickness.toPx()
+            val y = (size.height - h) * 0.5f
+            val corner = CornerRadius(h * 0.5f, h * 0.5f)
+            drawRoundRect(
+                color = trackEmpty,
+                topLeft = Offset(0f, y),
+                size = Size(size.width, h),
+                cornerRadius = corner,
+            )
+            for ((rawStart, rawEnd) in skipRanges) {
+                val startFrac = rawStart.coerceIn(0f, 1f)
+                val endFrac = rawEnd.coerceIn(startFrac, 1f)
+                if (endFrac > startFrac) {
+                    val x = size.width * startFrac
+                    val w = (size.width * (endFrac - startFrac)).coerceAtLeast(h).coerceAtMost(size.width - x)
+                    if (w > 0f) {
+                        drawRoundRect(
+                            color = KasanaTextPrimary.copy(alpha = 0.42f),
+                            topLeft = Offset(x, y),
+                            size = Size(w, h),
+                            cornerRadius = corner,
+                        )
+                    }
+                }
+            }
+            val fillWidth = (size.width * fractionProvider().coerceIn(0f, 1f)).coerceIn(0f, size.width)
+            if (fillWidth > 0f) {
+                drawRoundRect(
+                    color = accentColor,
+                    topLeft = Offset(0f, y),
+                    size = Size(fillWidth, h),
+                    cornerRadius = corner,
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun NowPlayingModePill(
+    activeTab: NowPlayingTab,
+    lyricsEnabled: Boolean,
+    paletteIsDark: Boolean,
+    accentColor: Color,
+    hasDynamicAccent: Boolean,
+    onSelectTab: (NowPlayingTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val tabs = remember(lyricsEnabled) {
+        buildList {
+            add(NowPlayingTab.Artwork)
+            if (lyricsEnabled) add(NowPlayingTab.Lyrics)
+            add(NowPlayingTab.Queue)
+        }
+    }
+    val selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0)
+    val itemWidth = 44.dp
+    val itemHeight = 30.dp
+    val itemGap = 3.dp
+    val indicatorOffset by animateDpAsState(
+        targetValue = (itemWidth + itemGap) * selectedIndex,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "modePillIndicator",
+    )
+    val pillBg = if (hasDynamicAccent) {
+        lerp(KasanaBg, accentColor, if (paletteIsDark) 0.14f else 0.10f).copy(
+            alpha = if (paletteIsDark) 0.62f else 0.78f,
+        )
+    } else {
+        lerp(KasanaBg, KasanaSurface, 0.48f).copy(
+            alpha = if (paletteIsDark) 0.56f else 0.72f,
+        )
+    }
+    val pillBorder = if (hasDynamicAccent) {
+        lerp(KasanaTextPrimary, accentColor, 0.32f).copy(alpha = if (paletteIsDark) 0.20f else 0.16f)
+    } else {
+        KasanaTextPrimary.copy(alpha = if (paletteIsDark) 0.16f else 0.12f)
+    }
+    val activeBg = if (hasDynamicAccent) {
+        lerp(KasanaTextPrimary, accentColor, if (paletteIsDark) 0.48f else 0.42f).copy(
+            alpha = if (paletteIsDark) 0.24f else 0.18f,
+        )
+    } else {
+        KasanaTextPrimary.copy(alpha = if (paletteIsDark) 0.16f else 0.12f)
+    }
+    val activeBorder = if (hasDynamicAccent) {
+        accentColor.copy(alpha = if (paletteIsDark) 0.34f else 0.28f)
+    } else {
+        KasanaTextPrimary.copy(alpha = if (paletteIsDark) 0.12f else 0.10f)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(pillBg)
+            .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
+            .padding(3.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                .size(width = itemWidth, height = itemHeight)
+                .clip(RoundedCornerShape(9.dp))
+                .background(activeBg)
+                .border(0.5.dp, activeBorder, RoundedCornerShape(9.dp)),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab == activeTab
+                val iconRes = when (tab) {
+                    NowPlayingTab.Artwork -> R.drawable.ic_kasana_disc
+                    NowPlayingTab.Lyrics -> R.drawable.ic_kasana_lyrics
+                    NowPlayingTab.Queue -> R.drawable.ic_kasana_queue
+                }
+                val description = when (tab) {
+                    NowPlayingTab.Artwork -> "Artwork"
+                    NowPlayingTab.Lyrics -> "Lyrics"
+                    NowPlayingTab.Queue -> strings.queueTitle
+                }
+                val tint by animateColorAsState(
+                    targetValue = if (selected) KasanaTextPrimary else KasanaTextSecondary,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "modePillTint_${tab.name}",
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = itemWidth, height = itemHeight)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelectTab(tab) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = description,
+                        tint = tint,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun NowPlayingVisualizer(
+    dataDir: String,
+    style: VisualizerStyleOption,
+    isOpen: Boolean,
+    isPlaying: Boolean,
+    accentColor: Color,
+    paletteIsDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val active = isOpen && style != VisualizerStyleOption.None
+    val leftBands = remember { FloatArray(32) }
+    val rightBands = remember { FloatArray(32) }
+    val smoothLeft = remember { FloatArray(32) }
+    val smoothRight = remember { FloatArray(32) }
+    var presence by remember { mutableFloatStateOf(0f) }
+    var frameTick by remember { mutableLongStateOf(0L) }
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val wavePoints = remember { ArrayList<Offset>(36) }
+    val glowPaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            this.style = AndroidPaint.Style.STROKE
+            strokeCap = AndroidPaint.Cap.ROUND
+            strokeJoin = AndroidPaint.Join.ROUND
+        }
+    }
+    val linePaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            this.style = AndroidPaint.Style.STROKE
+            strokeCap = AndroidPaint.Cap.ROUND
+            strokeJoin = AndroidPaint.Join.ROUND
+        }
+    }
+    var cachedGlowRadiusPx by remember { mutableFloatStateOf(-1f) }
+    var cachedLineBlurPx by remember { mutableFloatStateOf(-1f) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isLifecycleStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val listenActive = active && isPlaying && isLifecycleStarted
+    val latestBandsRef = remember { AtomicReference<uniffi.kasana_ffi.EqSpectrumFrame?>(null) }
+
+    DisposableEffect(dataDir, listenActive) {
+        if (listenActive) {
+            AudioRouteMonitor.syncVolume()
+            runCatching { eqSetSpectrumListening(dataDir, true) }
+        }
+        onDispose {
+            latestBandsRef.set(null)
+            runCatching { eqSetSpectrumListening(dataDir, false) }
+        }
+    }
+
+    LaunchedEffect(dataDir, listenActive) {
+        if (!listenActive) {
+            latestBandsRef.set(null)
+            return@LaunchedEffect
+        }
+        while (true) {
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching { eqGetSpectrumBands(dataDir) }.getOrNull()
+            }
+            latestBandsRef.set(fetched)
+            delay(16L)
+        }
+    }
+
+    LaunchedEffect(dataDir, active, isPlaying, isLifecycleStarted) {
+        val showNow = active && isPlaying && isLifecycleStarted
+        if (!showNow && presence <= 0.002f) {
+            leftBands.fill(0f)
+            rightBands.fill(0f)
+            presence = 0f
+            frameTick++
+            return@LaunchedEffect
+        }
+        var lastNanos = 0L
+        while (true) {
+            var keepGoing = false
+            withFrameNanos { frameNanos ->
+                val dt = if (lastNanos == 0L) {
+                    0.016f
+                } else {
+                    ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.3f)
+                }
+                lastNanos = frameNanos
+                val ratePresence = if (dt >= 0.25f) 1f else 1f - exp(-dt / 0.110f)
+                val rateUp = if (dt >= 0.25f) 1f else 1f - exp(-dt / 0.048f)
+                val rateDown = if (dt >= 0.25f) 1f else 1f - exp(-dt / 0.135f)
+                val targetPresence = if (showNow) 1f else 0f
+                val presDiff = targetPresence - presence
+                presence = if (abs(presDiff) < 0.002f || ratePresence >= 1f) {
+                    targetPresence
+                } else {
+                    presence + presDiff * ratePresence
+                }
+                val raw = if (showNow) latestBandsRef.get() else null
+                var maxShown = 0f
+                for (i in 0 until 32) {
+                    val rawL = (raw?.left?.getOrNull(i) ?: 0f).coerceIn(0f, 1f)
+                    val rawR = (raw?.right?.getOrNull(i) ?: 0f).coerceIn(0f, 1f)
+                    val targetL = rawL * presence
+                    val targetR = rawR * presence
+                    val diffL = targetL - leftBands[i]
+                    val diffR = targetR - rightBands[i]
+                    val rL = if (diffL >= 0f) rateUp else rateDown
+                    val rR = if (diffR >= 0f) rateUp else rateDown
+                    leftBands[i] = if (abs(diffL) < 0.001f || rL >= 1f) targetL else leftBands[i] + diffL * rL
+                    rightBands[i] = if (abs(diffR) < 0.001f || rR >= 1f) targetR else rightBands[i] + diffR * rR
+                    maxShown = max(maxShown, max(leftBands[i], rightBands[i]))
+                }
+                keepGoing = showNow || presence > 0.002f || maxShown > 0.001f
+                frameTick = frameNanos
+            }
+            if (!keepGoing) break
+        }
+    }
+
+    val waveColor = remember(accentColor, paletteIsDark) {
+        if (paletteIsDark) {
+            val lift = if (accentColor.luminance() < 0.55f) 0.52f else 0.30f
+            lerp(accentColor, Color.White, lift)
+        } else {
+            val darken = if (accentColor.luminance() > 0.45f) 0.28f else 0.12f
+            lerp(accentColor, Color.Black, darken)
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        frameTick
+        if (style == VisualizerStyleOption.None) return@Canvas
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
+
+        for (i in 0 until 32) {
+            val prevIdx = max(0, i - 1)
+            val nextIdx = (i + 1).coerceAtMost(31)
+            smoothLeft[i] = leftBands[prevIdx] * 0.22f + leftBands[i] * 0.56f + leftBands[nextIdx] * 0.22f
+            smoothRight[i] = rightBands[prevIdx] * 0.22f + rightBands[i] * 0.56f + rightBands[nextIdx] * 0.22f
+        }
+
+        if (style == VisualizerStyleOption.Bars || style == VisualizerStyleOption.Both) {
+            val count = smoothLeft.size
+            val gap = 3.dp.toPx()
+            val barWidth = (w - gap * (count - 1)) / count
+            if (barWidth > 0f) {
+                val ride = if (style == VisualizerStyleOption.Both) 0.40f else 0f
+                val barAlpha = if (style == VisualizerStyleOption.Both) 0.176f else 0.32f
+                val barColor = waveColor.copy(alpha = barAlpha)
+                val radius = CornerRadius(barWidth * 0.45f, barWidth * 0.45f)
+                for (i in 0 until count) {
+                    val v = max(smoothLeft[i], smoothRight[i]).coerceIn(0f, 1f)
+                    val barH = (h * 0.90f) * v / (1f + ride)
+                    if (barH > 1.5f) {
+                        val left = (barWidth + gap) * i
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(left, h - barH),
+                            size = Size(barWidth, barH + radius.y),
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (style == VisualizerStyleOption.Wave || style == VisualizerStyleOption.Both) {
+            val strokePx = 2.dp.toPx()
+            val glowStrokePx = strokePx * 2.4f
+            val glowRadiusPx = 10.dp.toPx()
+            val lineBlurPx = 0.7.dp.toPx()
+            if (cachedGlowRadiusPx != glowRadiusPx) {
+                cachedGlowRadiusPx = glowRadiusPx
+                glowPaint.maskFilter = BlurMaskFilter(glowRadiusPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            if (cachedLineBlurPx != lineBlurPx) {
+                cachedLineBlurPx = lineBlurPx
+                linePaint.maskFilter = BlurMaskFilter(lineBlurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            glowPaint.strokeWidth = glowStrokePx
+            linePaint.strokeWidth = strokePx
+
+            val inset = strokePx * 0.5f
+            val span = (h * 0.88f - inset * 2f).coerceAtLeast(0f)
+            val weights = floatArrayOf(0.62f, 1.0f)
+            val channels = arrayOf(smoothLeft, smoothRight)
+
+            for (chIdx in 0..1) {
+                val bands = channels[chIdx]
+                val weight = weights[chIdx]
+                val step = w / bands.size
+                // Slight horizontal phase offset on left channel keeps twin ribbons gracefully
+                // intertwined even on mono material.
+                val phaseShift = if (chIdx == 0) step * 0.45f else 0f
+                wavePoints.clear()
+                fun crest(v: Float): Float = h - inset - span * v.coerceIn(0f, 1f)
+                wavePoints.add(Offset(-step * 0.5f, crest(bands[0])))
+                for (i in bands.indices) {
+                    wavePoints.add(Offset(step * (i + 0.5f) + phaseShift, crest(bands[i])))
+                }
+                wavePoints.add(Offset(w + step * 0.5f, crest(bands[bands.lastIndex])))
+
+                linePath.reset()
+                fillPath.reset()
+                linePath.moveTo(wavePoints[0].x, wavePoints[0].y)
+                fillPath.moveTo(wavePoints[0].x, h)
+                fillPath.lineTo(wavePoints[0].x, wavePoints[0].y)
+
+                val lastPtIdx = wavePoints.lastIndex
+                for (i in 0 until lastPtIdx) {
+                    val before = wavePoints[max(0, i - 1)]
+                    val from = wavePoints[i]
+                    val to = wavePoints[i + 1]
+                    val after = wavePoints[(i + 2).coerceAtMost(lastPtIdx)]
+                    val c1x = from.x + (to.x - before.x) / 6f
+                    val c1y = from.y + (to.y - before.y) / 6f
+                    val c2x = to.x - (after.x - from.x) / 6f
+                    val c2y = to.y - (after.y - from.y) / 6f
+                    linePath.cubicTo(c1x, c1y, c2x, c2y, to.x, to.y)
+                    fillPath.cubicTo(c1x, c1y, c2x, c2y, to.x, to.y)
+                }
+                fillPath.lineTo(wavePoints[lastPtIdx].x, h)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            waveColor.copy(alpha = 0.22f * weight),
+                            waveColor.copy(alpha = 0.011f * weight),
+                        ),
+                        startY = 0f,
+                        endY = h,
+                    ),
+                )
+                val androidPath = linePath.asAndroidPath()
+                drawIntoCanvas { canvas ->
+                    glowPaint.color = waveColor.copy(alpha = 0.58f * weight).toArgb()
+                    canvas.nativeCanvas.drawPath(androidPath, glowPaint)
+                    linePaint.color = waveColor.copy(alpha = 0.78f * weight).toArgb()
+                    canvas.nativeCanvas.drawPath(androidPath, linePaint)
+                }
+            }
+        }
+    }
+}
+
+
+// Static soft 5-pool ambient shader inspired by waves.wgsl + ambient.rs without domain-warp seams.
+private const val AMBIENT_WAVES_AGSL = """
+uniform float2 uResolution;
+uniform float3 uStage;
+uniform float3 uColor0;
+uniform float3 uColor1;
+uniform float3 uColor2;
+uniform float3 uColor3;
+uniform float3 uColor4;
+uniform float uVignette;
+uniform float uCeiling;
+
+float ellipsePool(float2 uv, float2 center, float2 radii, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    float2 d = uv - center;
+    float2 r = float2(d.x * c - d.y * s, d.x * s + d.y * c) / radii;
+    return exp(-dot(r, r) * 1.45);
+}
+
+half4 main(float2 fragCoord) {
+    float2 size = max(uResolution, float2(1.0));
+    float2 uv = fragCoord / size;
+    float aspect = size.x / size.y;
+    float2 p = float2((uv.x - 0.5) * aspect + 0.5, uv.y);
+
+    float peak = 0.72;
+    float3 color = uStage;
+    color = mix(color, uColor0, peak * ellipsePool(p, float2(0.40, 0.26), float2(0.62, 0.52), 0.25));
+    color = mix(color, uColor1, peak * ellipsePool(p, float2(0.70, 0.18), float2(0.54, 0.44), -0.30));
+    color = mix(color, uColor2, peak * ellipsePool(p, float2(0.22, 0.64), float2(0.56, 0.54), 0.18));
+    color = mix(color, uColor3, peak * ellipsePool(p, float2(0.44, 0.88), float2(0.64, 0.46), -0.15));
+    color = mix(color, uColor4, peak * ellipsePool(p, float2(0.76, 0.70), float2(0.58, 0.52), 0.35));
+
+    float edge = length((uv - float2(0.5)) * 2.0) * 0.7071;
+    color *= 1.0 - uVignette * smoothstep(0.15, 1.0, edge);
+
+    float level = dot(color, float3(0.2126, 0.7152, 0.0722));
+    if (uCeiling > 0.0 && level > uCeiling) {
+        color *= (uCeiling + (level - uCeiling) * 0.35) / level;
+    }
+
+    float dither = fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    color = clamp(color + dither / 255.0, 0.0, 1.0);
+
+    return half4(color, 1.0);
+}
+"""
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class AmbientWavesShaderHolder {
+    val shader = RuntimeShader(AMBIENT_WAVES_AGSL)
+    val brush = ShaderBrush(shader)
+}
+
+@Composable
+private fun AmbientWavesBackdrop(
+    ambientColors: List<Color>,
+    stageBackground: Color,
+    paletteIsDark: Boolean,
+    panelProgressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    // Match upstream `WASH = 0.8s` and `layered([base, highlight, second, shadow, deep])`.
+    val baseColor by animateColorAsState(
+        targetValue = ambientColors[0],
+        animationSpec = tween(durationMillis = 800),
+        label = "ambientBase",
+    )
+    val highlightColor by animateColorAsState(
+        targetValue = ambientColors[1],
+        animationSpec = tween(durationMillis = 800),
+        label = "ambientHighlight",
+    )
+    val secondColor by animateColorAsState(
+        targetValue = ambientColors[2],
+        animationSpec = tween(durationMillis = 800),
+        label = "ambientSecond",
+    )
+    val shadowColor by animateColorAsState(
+        targetValue = ambientColors[3],
+        animationSpec = tween(durationMillis = 800),
+        label = "ambientShadow",
+    )
+    val deepColor by animateColorAsState(
+        targetValue = ambientColors[4],
+        animationSpec = tween(durationMillis = 800),
+        label = "ambientDeep",
+    )
+
+    val holder = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { AmbientWavesShaderHolder() }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    Box(
+        modifier = modifier.drawBehind {
+            val stageColor = if (paletteIsDark) {
+                Color(
+                    red = stageBackground.red * 0.45f,
+                    green = stageBackground.green * 0.45f,
+                    blue = stageBackground.blue * 0.45f,
+                    alpha = 1f,
+                )
+            } else {
+                stageBackground
+            }
+            if (holder != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                holder.shader.setFloatUniform("uResolution", size.width, size.height)
+                val poolGain = if (paletteIsDark) 1.45f else 1.0f
+                holder.shader.setFloatUniform("uStage", stageColor.red, stageColor.green, stageColor.blue)
+                // Upstream `layered`: [base, highlight, shadow, deep, second] so runner-up draws last.
+                holder.shader.setFloatUniform("uColor0", (baseColor.red * poolGain).coerceAtMost(1f), (baseColor.green * poolGain).coerceAtMost(1f), (baseColor.blue * poolGain).coerceAtMost(1f))
+                holder.shader.setFloatUniform("uColor1", (highlightColor.red * poolGain).coerceAtMost(1f), (highlightColor.green * poolGain).coerceAtMost(1f), (highlightColor.blue * poolGain).coerceAtMost(1f))
+                holder.shader.setFloatUniform("uColor2", (shadowColor.red * poolGain).coerceAtMost(1f), (shadowColor.green * poolGain).coerceAtMost(1f), (shadowColor.blue * poolGain).coerceAtMost(1f))
+                holder.shader.setFloatUniform("uColor3", (deepColor.red * poolGain).coerceAtMost(1f), (deepColor.green * poolGain).coerceAtMost(1f), (deepColor.blue * poolGain).coerceAtMost(1f))
+                holder.shader.setFloatUniform("uColor4", (secondColor.red * poolGain).coerceAtMost(1f), (secondColor.green * poolGain).coerceAtMost(1f), (secondColor.blue * poolGain).coerceAtMost(1f))
+                holder.shader.setFloatUniform("uVignette", if (paletteIsDark) 0.45f else 0.16f)
+                holder.shader.setFloatUniform("uCeiling", if (paletteIsDark) 0.22f else 0f)
+                drawRect(brush = holder.brush)
+            } else {
+                drawRect(color = stageColor)
+                val maxDim = max(size.width, size.height).coerceAtLeast(1f)
+                val layeredColors = listOf(baseColor, highlightColor, shadowColor, deepColor, secondColor)
+                val centers = listOf(
+                    Offset(size.width * 0.28f, size.height * 0.24f),
+                    Offset(size.width * 0.72f, size.height * 0.18f),
+                    Offset(size.width * 0.22f, size.height * 0.72f),
+                    Offset(size.width * 0.76f, size.height * 0.80f),
+                    Offset(size.width * 0.80f, size.height * 0.56f),
+                )
+                for (i in layeredColors.indices) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(layeredColors[i].copy(alpha = 0.72f), Color.Transparent),
+                            center = centers[i],
+                            radius = maxDim * 0.72f,
+                        ),
+                    )
+                }
+            }
+            val panelProgress = panelProgressProvider().coerceIn(0f, 1f)
+            if (panelProgress > 0.005f) {
+                drawRect(
+                    color = if (paletteIsDark) {
+                        Color.Black.copy(alpha = 0.22f * panelProgress)
+                    } else {
+                        Color.White.copy(alpha = 0.14f * panelProgress)
+                    },
+                )
+            }
+        },
+    )
+}

@@ -1,0 +1,1264 @@
+package io.github.kasateo.kasana.ui
+
+import io.github.kasateo.kasana.R
+import io.github.kasateo.kasana.data.ActiveDownloadItem
+import io.github.kasateo.kasana.data.DownloadedTrackEntry
+import io.github.kasateo.kasana.data.LocalTrack
+import io.github.kasateo.kasana.i18n.LocalAppStrings
+import io.github.kasateo.kasana.i18n.stage2StringsFor
+import io.github.kasateo.kasana.i18n.stage5StringsFor
+import io.github.kasateo.kasana.player.AudioRouteDevice
+import io.github.kasateo.kasana.player.AudioRouteMonitor
+import io.github.kasateo.kasana.player.SleepTimerMode
+import io.github.kasateo.kasana.player.KasanaMediaCache
+import android.media.AudioDeviceInfo
+import android.os.SystemClock
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import uniffi.kasana_ffi.RemoteTrack
+
+internal data class QueueTrackItem(
+    val queueIndex: Int,
+    val id: String,
+    val title: String,
+    val artist: String,
+    val artworkUri: Uri?,
+)
+
+@Composable
+internal fun QueueDeck(
+    upcomingItems: List<QueueTrackItem>,
+    showSimilarSection: Boolean,
+    upNextTracks: List<RemoteTrack>,
+    upNextLoading: Boolean,
+    onClearUpcoming: () -> Unit,
+    onSelectQueueIndex: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
+    onPlaySimilarTrack: (List<RemoteTrack>, Int) -> Unit,
+    onAppendSimilarTrack: (RemoteTrack) -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val s5 = remember(strings.localeTag) { stage5StringsFor(strings.localeTag) }
+    val density = LocalDensity.current
+    val rowStepPx = remember(density) { with(density) { 56.dp.toPx() } }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val latestMove by rememberUpdatedState(onMoveQueueItem)
+    val keyedItems = remember(upcomingItems) {
+        val counts = HashMap<String, Int>()
+        upcomingItems.map { item ->
+            val occ = (counts[item.id] ?: 0)
+            counts[item.id] = occ + 1
+            "upcoming_${item.id}_$occ" to item
+        }
+    }
+    val latestKeyedItems by rememberUpdatedState(keyedItems)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = strings.nextInQueueTitle,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = KasanaTextPrimary,
+                )
+                if (upcomingItems.isNotEmpty()) {
+                    Text(
+                        text = strings.formatTracksCount(upcomingItems.size),
+                        fontSize = 12.sp,
+                        color = KasanaTextSecondary,
+                    )
+                }
+            }
+            if (upcomingItems.isNotEmpty()) {
+                Text(
+                    text = strings.clearQueueAction,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = KasanaTextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onClearUpcoming)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.04f to Color.Black,
+                            0.92f to Color.Black,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (upcomingItems.isEmpty()) {
+                item(key = "queue_next_empty") {
+                    Text(
+                        text = strings.queueEmptyNext,
+                        fontSize = 13.sp,
+                        color = KasanaTextMuted,
+                        modifier = Modifier.padding(vertical = 14.dp),
+                    )
+                }
+            } else {
+                itemsIndexed(
+                    keyedItems,
+                    key = { _, pair -> pair.first },
+                    contentType = { _, _ -> "queue_upcoming_row" },
+                ) { idx, (rowKey, item) ->
+                    val canMoveUp = idx > 0
+                    val canMoveDown = idx < upcomingItems.lastIndex
+                    val prevIndex = if (canMoveUp) upcomingItems[idx - 1].queueIndex else item.queueIndex
+                    val nextIndex = if (canMoveDown) upcomingItems[idx + 1].queueIndex else item.queueIndex
+                    val isDragging = draggingKey == rowKey
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = dragOffsetY
+                                    alpha = 0.94f
+                                }
+                            }
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isDragging) KasanaSurface else Color.Transparent)
+                            .clickable { onSelectQueueIndex(item.queueIndex) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (upcomingItems.size > 1) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 24.dp, height = 38.dp)
+                                    .semantics { contentDescription = s5.dragToReorderDesc }
+                                    .pointerInput(rowKey) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingKey = rowKey
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragEnd = {
+                                                draggingKey = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggingKey = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount.y
+                                                val list = latestKeyedItems
+                                                val curIdx = list.indexOfFirst { it.first == rowKey }
+                                                if (curIdx >= 0) {
+                                                    if (dragOffsetY > rowStepPx * 0.6f && curIdx < list.lastIndex) {
+                                                        latestMove(list[curIdx].second.queueIndex, list[curIdx + 1].second.queueIndex)
+                                                        dragOffsetY -= rowStepPx
+                                                    } else if (dragOffsetY < -rowStepPx * 0.6f && curIdx > 0) {
+                                                        latestMove(list[curIdx].second.queueIndex, list[curIdx - 1].second.queueIndex)
+                                                        dragOffsetY += rowStepPx
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val dotColor = if (isDragging) KasanaPrimary else KasanaTextMuted
+                                Canvas(modifier = Modifier.size(width = 10.dp, height = 16.dp)) {
+                                    val r = 1.4.dp.toPx()
+                                    val xs = floatArrayOf(size.width * 0.28f, size.width * 0.72f)
+                                    val ys = floatArrayOf(size.height * 0.2f, size.height * 0.5f, size.height * 0.8f)
+                                    for (y in ys) {
+                                        for (x in xs) {
+                                            drawCircle(color = dotColor, radius = r, center = Offset(x, y))
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        AlbumArt(
+                            uri = item.artworkUri,
+                            modifier = Modifier.size(40.dp),
+                            cornerRadius = 6.dp,
+                            iconSize = 16.dp,
+                            isActive = false,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = item.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = KasanaTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = item.artist,
+                                fontSize = 12.sp,
+                                color = KasanaTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (canMoveUp) {
+                            IconButton(
+                                onClick = { onMoveQueueItem(item.queueIndex, prevIndex) },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_kasana_chevron_up),
+                                    contentDescription = strings.moveUpDesc,
+                                    tint = KasanaTextMuted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        if (canMoveDown) {
+                            IconButton(
+                                onClick = { onMoveQueueItem(item.queueIndex, nextIndex) },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_kasana_chevron_down_sm),
+                                    contentDescription = strings.moveDownDesc,
+                                    tint = KasanaTextMuted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onRemoveQueueItem(item.queueIndex) },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_close),
+                                contentDescription = strings.removeFromQueueDesc,
+                                tint = KasanaTextMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showSimilarSection) {
+                item(key = "queue_similar_header") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = KasanaRowDivider,
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = strings.similarTracksTitle,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = KasanaTextSecondary,
+                        )
+                        if (upNextLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 1.5.dp,
+                                color = KasanaTextSecondary,
+                            )
+                        }
+                    }
+                }
+
+                when {
+                    upNextLoading && upNextTracks.isEmpty() -> {
+                        item(key = "queue_similar_loading") {
+                            Text(
+                                text = strings.upNextLoading,
+                                fontSize = 13.sp,
+                                color = KasanaTextMuted,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+
+                    upNextTracks.isEmpty() -> {
+                        item(key = "queue_similar_empty") {
+                            Text(
+                                text = strings.upNextEmpty,
+                                fontSize = 13.sp,
+                                color = KasanaTextMuted,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        itemsIndexed(
+                            upNextTracks,
+                            key = { idx, tr -> "similar_${tr.provider}_${tr.id}_$idx" },
+                            contentType = { _, _ -> "queue_similar_row" },
+                        ) { idx, track ->
+                            val artworkUri = remember(track.artworkUrl) {
+                                track.artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onPlaySimilarTrack(upNextTracks, idx) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AlbumArt(
+                                    uri = artworkUri,
+                                    modifier = Modifier.size(40.dp),
+                                    cornerRadius = 6.dp,
+                                    iconSize = 16.dp,
+                                    isActive = false,
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = track.title,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = KasanaTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val sub = if (track.album.isNotBlank()) {
+                                        "${track.artist} · ${track.album}"
+                                    } else {
+                                        track.artist
+                                    }
+                                    Text(
+                                        text = sub,
+                                        fontSize = 12.sp,
+                                        color = KasanaTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onAppendSimilarTrack(track) },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_kasana_plus),
+                                        contentDescription = strings.addToQueueAction,
+                                        tint = KasanaTextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RemoteTrackActionsDialog(
+    track: RemoteTrack,
+    isFavorite: Boolean = false,
+    isDownloaded: Boolean = false,
+    isDownloading: Boolean = false,
+    onDismiss: () -> Unit,
+    onToggleFavorite: (() -> Unit)? = null,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onDownload: (() -> Unit)? = null,
+    onRemoveDownload: (() -> Unit)? = null,
+    onStartRadio: (() -> Unit)?,
+    onGoToArtist: (() -> Unit)? = null,
+    onGoToAlbum: (() -> Unit)? = null,
+    onViewDetails: (() -> Unit)? = null,
+) {
+    val strings = LocalAppStrings.current
+    val s2 = remember(strings.localeTag) { stage2StringsFor(strings.localeTag) }
+    val s5 = remember(strings.localeTag) { stage5StringsFor(strings.localeTag) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = KasanaPopover,
+        titleContentColor = KasanaTextPrimary,
+        textContentColor = KasanaTextSecondary,
+        shape = RoundedCornerShape(12.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = strings.trackActionsTitle,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${track.title} — ${track.artist}",
+                    fontSize = 12.sp,
+                    color = KasanaTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DialogActionRow(
+                    iconRes = R.drawable.ic_kasana_queue,
+                    label = strings.playNextAction,
+                    onClick = onPlayNext,
+                )
+                DialogActionRow(
+                    iconRes = R.drawable.ic_kasana_plus,
+                    label = strings.addToQueueAction,
+                    onClick = onAddToQueue,
+                )
+                if (onToggleFavorite != null) {
+                    DialogActionRow(
+                        iconRes = if (isFavorite) R.drawable.ic_kasana_heart_filled else R.drawable.ic_kasana_heart,
+                        label = if (isFavorite) strings.removeFromFavoritesAction else strings.addToFavoritesAction,
+                        onClick = onToggleFavorite,
+                    )
+                }
+                if (isDownloading) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_download,
+                        label = s2.downloadingLabel,
+                        onClick = {},
+                    )
+                } else if (isDownloaded && onRemoveDownload != null) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_trash,
+                        label = s2.menuRemoveDownload,
+                        onClick = onRemoveDownload,
+                    )
+                } else if (onDownload != null) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_download,
+                        label = s2.menuDownload,
+                        onClick = onDownload,
+                    )
+                }
+                if (onStartRadio != null) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_shuffle,
+                        label = strings.startRadioAction,
+                        onClick = onStartRadio,
+                    )
+                }
+                if (onViewDetails != null) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_info,
+                        label = s5.trackDetails,
+                        onClick = onViewDetails,
+                    )
+                }
+                if (onGoToArtist != null) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_artists,
+                        label = strings.goToArtistAction,
+                        onClick = onGoToArtist,
+                    )
+                }
+                if (onGoToAlbum != null) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_albums,
+                        label = strings.goToAlbumAction,
+                        onClick = onGoToAlbum,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(shape = KasanaButtonShape, onClick = onDismiss) {
+                Text(strings.closeAction, color = KasanaTextSecondary)
+            }
+        },
+    )
+}
+
+@Composable
+internal fun DialogActionRow(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = KasanaSurface,
+        border = BorderStroke(1.dp, KasanaBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = KasanaTextPrimary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = KasanaTextPrimary,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SleepTimerDialog(
+    mode: SleepTimerMode,
+    onDismiss: () -> Unit,
+    onSelectMinutes: (Int) -> Unit,
+    onSelectEndOfTrack: () -> Unit,
+    onCancelTimer: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    var nowElapsed by remember(mode) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(mode) {
+        if (mode is SleepTimerMode.Countdown) {
+            while (true) {
+                nowElapsed = SystemClock.elapsedRealtime()
+                if (nowElapsed >= mode.endElapsedMs) break
+                delay(500L)
+            }
+        }
+    }
+    val statusText = when (mode) {
+        SleepTimerMode.Off -> null
+        SleepTimerMode.EndOfTrack -> strings.sleepTimerEndOfTrack
+        is SleepTimerMode.Countdown -> {
+            val remSecs = ((mode.endElapsedMs - nowElapsed).coerceAtLeast(0L) + 999L) / 1000L
+            val mins = remSecs / 60L
+            val secs = remSecs % 60L
+            "%d:%02d".format(mins, secs)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = KasanaPopover,
+        titleContentColor = KasanaTextPrimary,
+        textContentColor = KasanaTextSecondary,
+        shape = RoundedCornerShape(12.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = strings.sleepTimerTitle,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (statusText != null) {
+                    Text(
+                        text = statusText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = KasanaProgressBar,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(15, 30, 45, 60).forEach { mins ->
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_sleep,
+                        label = strings.sleepTimerMinutes(mins),
+                        onClick = {
+                            onSelectMinutes(mins)
+                            onDismiss()
+                        },
+                    )
+                }
+                DialogActionRow(
+                    iconRes = R.drawable.ic_kasana_music_note,
+                    label = strings.sleepTimerEndOfTrack,
+                    onClick = {
+                        onSelectEndOfTrack()
+                        onDismiss()
+                    },
+                )
+                if (mode != SleepTimerMode.Off) {
+                    DialogActionRow(
+                        iconRes = R.drawable.ic_kasana_close,
+                        label = strings.sleepTimerCancel,
+                        onClick = {
+                            onCancelTimer()
+                            onDismiss()
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(shape = KasanaButtonShape, onClick = onDismiss) {
+                Text(strings.closeAction, color = KasanaTextSecondary)
+            }
+        },
+    )
+}
+
+
+@Composable
+internal fun AudioOutputDialog(
+    devices: List<AudioRouteDevice>,
+    currentDevice: AudioRouteDevice?,
+    preferredDeviceId: String?,
+    onSelectDevice: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val s2 = remember(strings.localeTag) { stage2StringsFor(strings.localeTag) }
+    LaunchedEffect(Unit) {
+        AudioRouteMonitor.refreshDevices()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = KasanaPopover,
+        titleContentColor = KasanaTextPrimary,
+        textContentColor = KasanaTextSecondary,
+        shape = RoundedCornerShape(12.dp),
+        title = {
+            Text(
+                text = s2.outputDeviceTitle,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutputDeviceChoiceRow(
+                    title = s2.outputSystemDefault,
+                    subtitle = currentDevice?.name,
+                    iconRes = audioRouteIconRes(currentDevice),
+                    selected = preferredDeviceId == null,
+                    onClick = {
+                        onSelectDevice(null)
+                        onDismiss()
+                    },
+                )
+                devices.forEach { device ->
+                    OutputDeviceChoiceRow(
+                        title = device.name,
+                        subtitle = null,
+                        iconRes = audioRouteIconRes(device),
+                        selected = preferredDeviceId == device.id,
+                        onClick = {
+                            onSelectDevice(device.id)
+                            onDismiss()
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(shape = KasanaButtonShape, onClick = onDismiss) {
+                Text(strings.closeAction, color = KasanaTextSecondary)
+            }
+        },
+    )
+}
+
+@DrawableRes
+internal fun audioRouteIconRes(device: AudioRouteDevice?): Int {
+    if (device == null) return R.drawable.ic_kasana_speaker
+    return when (device.type) {
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> R.drawable.ic_kasana_device_phone
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+        AudioDeviceInfo.TYPE_HEARING_AID,
+        26 -> R.drawable.ic_kasana_device_headphones
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        30 -> {
+            val lower = device.name.lowercase()
+            if ("speaker" in lower || "soundbar" in lower || "boom" in lower || "jbl" in lower) {
+                R.drawable.ic_kasana_device_speaker
+            } else {
+                R.drawable.ic_kasana_device_bluetooth
+            }
+        }
+        AudioDeviceInfo.TYPE_HDMI,
+        AudioDeviceInfo.TYPE_HDMI_ARC,
+        29 -> R.drawable.ic_kasana_device_tv
+        27,
+        AudioDeviceInfo.TYPE_USB_DEVICE,
+        AudioDeviceInfo.TYPE_USB_ACCESSORY,
+        AudioDeviceInfo.TYPE_AUX_LINE,
+        AudioDeviceInfo.TYPE_LINE_ANALOG,
+        AudioDeviceInfo.TYPE_LINE_DIGITAL -> R.drawable.ic_kasana_device_speaker
+        else -> R.drawable.ic_kasana_speaker
+    }
+}
+
+@Composable
+private fun OutputDeviceChoiceRow(
+    title: String,
+    subtitle: String?,
+    @DrawableRes iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) KasanaProgressBar.copy(alpha = 0.14f) else KasanaSurface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) KasanaProgressBar.copy(alpha = 0.45f) else KasanaBorder,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (selected) KasanaProgressBar else KasanaTextSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = KasanaTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = KasanaTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_kasana_check),
+                    contentDescription = null,
+                    tint = KasanaProgressBar,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DownloadsOverlay(
+    activeDownloads: List<ActiveDownloadItem>,
+    downloadedEntries: List<DownloadedTrackEntry>,
+    cachedTracks: List<KasanaMediaCache.CachedTrackEntry>,
+    cacheUsedBytes: Long,
+    cacheLimitGb: Int,
+    remoteTrackByKey: Map<String, RemoteTrack>,
+    onCancelDownload: (String) -> Unit,
+    onCancelAllDownloads: () -> Unit,
+    onPlayDownloaded: (List<RemoteTrack>, Int) -> Unit,
+    onRemoveDownloaded: (DownloadedTrackEntry) -> Unit,
+    onRemoveAllDownloads: () -> Unit,
+    onRemoveCached: (String) -> Unit,
+    onClearCache: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val s2 = remember(strings.localeTag) { stage2StringsFor(strings.localeTag) }
+    BackHandler(onBack = onDismiss)
+
+    fun formatCompactBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return if (safe < 1024L * 1024L) {
+            "${(safe / 1024L).coerceAtLeast(1L)} KB"
+        } else {
+            s2.formatSizeBytes(safe)
+        }
+    }
+
+    val downloadedTracks = remember(downloadedEntries) {
+        downloadedEntries.map { it.toRemoteTrack() }
+    }
+    val downloadsTotalBytes = remember(downloadedEntries) {
+        downloadedEntries.sumOf { it.fileSize.coerceAtLeast(0L) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KasanaBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_kasana_chevron_down),
+                    contentDescription = strings.closeAction,
+                    tint = KasanaTextSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = s2.groupDownloads,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = KasanaTextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            if (activeDownloads.isNotEmpty()) {
+                Text(
+                    text = s2.cancelAllAction,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = KasanaTextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onCancelAllDownloads)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        HorizontalDivider(color = KasanaRowDivider, thickness = 1.dp)
+
+        if (activeDownloads.isEmpty() && downloadedEntries.isEmpty() && cachedTracks.isEmpty() && cacheUsedBytes <= 0L) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = s2.downloadsEmpty,
+                    fontSize = 14.sp,
+                    color = KasanaTextSecondary,
+                )
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            if (activeDownloads.isNotEmpty()) {
+                item(key = "active_header") {
+                    DownloadsSectionHeader(
+                        title = "${s2.activeDownloadsTitle} (${activeDownloads.size})",
+                        actionLabel = null,
+                        onActionClick = null,
+                    )
+                }
+                items(activeDownloads, key = { "active_${it.key}" }) { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AlbumArt(
+                            uri = item.track.artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse),
+                            modifier = Modifier.size(40.dp),
+                            isActive = false,
+                            cornerRadius = 6.dp,
+                            iconSize = 16.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = item.track.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = KasanaTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val sizeLabel = if (item.totalBytes > 0L) {
+                                "${formatCompactBytes(item.downloadedBytes)} / ${formatCompactBytes(item.totalBytes)}"
+                            } else if (item.downloadedBytes > 0L) {
+                                formatCompactBytes(item.downloadedBytes)
+                            } else {
+                                s2.downloadingLabel
+                            }
+                            Text(
+                                text = "${item.track.artist} · $sizeLabel",
+                                fontSize = 11.sp,
+                                color = KasanaTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (item.totalBytes > 0L) {
+                                val fraction = (item.downloadedBytes.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(CircleShape),
+                                    color = KasanaProgressBar,
+                                    trackColor = KasanaSurface,
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(CircleShape),
+                                    color = KasanaProgressBar,
+                                    trackColor = KasanaSurface,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onCancelDownload(item.key) },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_close),
+                                contentDescription = strings.closeAction,
+                                tint = KasanaTextMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = KasanaRowDivider, thickness = 0.5.dp)
+                }
+            }
+
+            if (downloadedEntries.isNotEmpty()) {
+                item(key = "downloaded_header") {
+                    DownloadsSectionHeader(
+                        title = "${s2.groupDownloads} (${downloadedEntries.size}) · ${formatCompactBytes(downloadsTotalBytes)}",
+                        actionLabel = s2.downloadsRemove,
+                        onActionClick = onRemoveAllDownloads,
+                    )
+                }
+                itemsIndexed(downloadedEntries, key = { _, entry -> "dl_${entry.provider}:${entry.id}" }) { index, entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onPlayDownloaded(downloadedTracks, index)
+                                onDismiss()
+                            }
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AlbumArt(
+                            uri = entry.artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse),
+                            modifier = Modifier.size(40.dp),
+                            isActive = false,
+                            cornerRadius = 6.dp,
+                            iconSize = 16.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = entry.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = KasanaTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${entry.artist} · ${formatCompactBytes(entry.fileSize)}",
+                                fontSize = 12.sp,
+                                color = KasanaTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRemoveDownloaded(entry) },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_trash),
+                                contentDescription = s2.menuRemoveDownload,
+                                tint = KasanaTextMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = KasanaRowDivider, thickness = 0.5.dp)
+                }
+            }
+
+            if (cachedTracks.isNotEmpty() || cacheUsedBytes > 0L) {
+                item(key = "cache_header") {
+                    val usedLabel = formatCompactBytes(cacheUsedBytes)
+                    val limitLabel = s2.formatGb(cacheLimitGb.toString())
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        DownloadsSectionHeader(
+                            title = "${s2.cachedTracksTitle} · $usedLabel / $limitLabel",
+                            actionLabel = if (cacheUsedBytes > 0L) s2.cacheClear else null,
+                            onActionClick = onClearCache,
+                        )
+                        val limitBytes = cacheLimitGb.coerceIn(1, 64).toFloat() * 1024f * 1024f * 1024f
+                        val cacheFraction = (cacheUsedBytes.toFloat() / limitBytes).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { cacheFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                .height(3.dp)
+                                .clip(CircleShape),
+                            color = KasanaProgressBar,
+                            trackColor = KasanaSurface,
+                        )
+                    }
+                }
+                items(cachedTracks, key = { "cache_${it.key}" }) { cached ->
+                    val meta = remoteTrackByKey["remote:${cached.trackKey}"] ?: remoteTrackByKey[cached.trackKey]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AlbumArt(
+                            uri = meta?.artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse),
+                            modifier = Modifier.size(40.dp),
+                            isActive = false,
+                            cornerRadius = 6.dp,
+                            iconSize = 16.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = meta?.title ?: cached.trackId,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = KasanaTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subPrefix = meta?.artist?.takeIf { it.isNotBlank() } ?: cached.provider
+                            Text(
+                                text = "$subPrefix · ${formatCompactBytes(cached.sizeBytes)}",
+                                fontSize = 12.sp,
+                                color = KasanaTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRemoveCached(cached.key) },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_kasana_trash),
+                                contentDescription = s2.cacheClear,
+                                tint = KasanaTextMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = KasanaRowDivider, thickness = 0.5.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadsSectionHeader(
+    title: String,
+    actionLabel: String?,
+    onActionClick: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 10.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+            color = KasanaTextMuted,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (actionLabel != null && onActionClick != null) {
+            Text(
+                text = actionLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = KasanaTextSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onActionClick)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
