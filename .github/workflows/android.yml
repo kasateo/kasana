@@ -84,6 +84,8 @@ jobs:
             -PkasanaVersionCode=$((major * 10000 + minor * 100 + patch))
           mkdir dist
           cp android/app/build/outputs/apk/*/*.apk "dist/Kasana-$version-android.apk"
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          echo "::notice title=apk signer::$("$signer" verify --print-certs dist/*.apk | grep -m1 SHA-256)"
 
       - uses: actions/upload-artifact@v4
         with:

@@ -2166,42 +2166,51 @@ private fun KaraokeLyricText(
     textAlign: TextAlign,
     positionMsProvider: () -> Long,
 ) {
-    val styledText = if (!isActive) {
-        buildProgressiveLyricString(
-            text = cleanDisplayText,
-            charCursor = cleanDisplayText.length.toFloat() + 2f,
-            brightColor = brightColor,
-            dimColor = dimColor,
+    fun cursorAt(posMs: Long): Float = if (inlineParsed != null) {
+        computeInlineCharCursor(inlineParsed, posMs)
+    } else if (lineWords.isNotEmpty() && cleanDisplayText == rawLineText) {
+        computeFfiWordCharCursor(cleanDisplayText, lineWords, posMs)
+    } else {
+        val rawGapMs = (nextLineStartMs - lineStartMs).coerceAtLeast(400L)
+        val estimatedSingDurationMs = (cleanDisplayText.length * 85L).coerceIn(1200L, 6500L)
+        val effectiveSingMs = minOf(estimatedSingDurationMs, rawGapMs)
+        val lineProgress = ((posMs - lineStartMs).toFloat() / effectiveSingMs.toFloat())
+            .coerceIn(0f, 1f)
+        computeWordWeightedCharCursor(cleanDisplayText, lineProgress)
+    }
+
+    val posMs = if (isActive) positionMsProvider() else 0L
+    val styledText = buildProgressiveLyricString(
+        text = cleanDisplayText,
+        charCursor = if (isActive) cursorAt(posMs) else cleanDisplayText.length.toFloat() + 2f,
+        brightColor = brightColor,
+        dimColor = dimColor,
+    )
+    val style = LocalLyricsStyle.current
+    if (isActive && style != LyricsStyle.AppleMusic) {
+        val starts = remember(cleanDisplayText, lineWords, inlineParsed, lineStartMs, nextLineStartMs) {
+            letterStarts(cleanDisplayText.length, lineStartMs - 500L, nextLineStartMs + 500L, ::cursorAt)
+        }
+        PoppingLyricText(
+            text = styledText,
+            style = style,
+            starts = starts,
+            positionMs = posMs,
+            glowColor = brightColor,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            textAlign = textAlign,
         )
     } else {
-        val posMs = positionMsProvider()
-        val charCursor = if (inlineParsed != null) {
-            computeInlineCharCursor(inlineParsed, posMs)
-        } else if (lineWords.isNotEmpty() && cleanDisplayText == rawLineText) {
-            computeFfiWordCharCursor(cleanDisplayText, lineWords, posMs)
-        } else {
-            val rawGapMs = (nextLineStartMs - lineStartMs).coerceAtLeast(400L)
-            val estimatedSingDurationMs = (cleanDisplayText.length * 85L).coerceIn(1200L, 6500L)
-            val effectiveSingMs = minOf(estimatedSingDurationMs, rawGapMs)
-            val lineProgress = ((posMs - lineStartMs).toFloat() / effectiveSingMs.toFloat())
-                .coerceIn(0f, 1f)
-            computeWordWeightedCharCursor(cleanDisplayText, lineProgress)
-        }
-        buildProgressiveLyricString(
-            text = cleanDisplayText,
-            charCursor = charCursor,
-            brightColor = brightColor,
-            dimColor = dimColor,
+        Text(
+            text = styledText,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = textAlign,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
-    Text(
-        text = styledText,
-        fontSize = fontSize,
-        lineHeight = lineHeight,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = textAlign,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable

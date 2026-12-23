@@ -352,6 +352,7 @@ internal data class KasanaSettingsState(
     val adaptiveTheme: Boolean = false,
     val lyricsEnabled: Boolean = true,
     val karaokeLyrics: Boolean = true,
+    val lyricsStyle: String = "apple-music",
     val blurLyrics: Boolean = true,
     val scrollPlainLyrics: Boolean = true,
     val romanizedLyrics: Boolean = false,
@@ -369,6 +370,8 @@ internal data class KasanaSettingsState(
     val playlistSort: String = "name_asc",
     val remoteSort: String = "default",
 )
+
+private val LOCAL_ONLY_KEYS = setOf(KEY_INCLUDED_FOLDERS, KEY_ONBOARDING_COMPLETED, KEY_OFFLINE_MODE)
 
 internal object KasanaPrefs {
     fun load(context: Context): KasanaSettingsState {
@@ -435,6 +438,7 @@ internal object KasanaPrefs {
             adaptiveTheme = prefs.getBoolean(KEY_ADAPTIVE_THEME, false),
             lyricsEnabled = prefs.getBoolean(KEY_LYRICS_ENABLED, true),
             karaokeLyrics = prefs.getBoolean(KEY_KARAOKE_LYRICS, true),
+            lyricsStyle = LyricsStyle.fromId(prefs.getString("lyrics_style", null)).id,
             blurLyrics = prefs.getBoolean(KEY_BLUR_LYRICS, true),
             scrollPlainLyrics = prefs.getBoolean(KEY_SCROLL_PLAIN_LYRICS, true),
             romanizedLyrics = prefs.getBoolean(KEY_ROMANIZED_LYRICS, false),
@@ -488,6 +492,7 @@ internal object KasanaPrefs {
             .putBoolean(KEY_ADAPTIVE_THEME, state.adaptiveTheme)
             .putBoolean(KEY_LYRICS_ENABLED, state.lyricsEnabled)
             .putBoolean(KEY_KARAOKE_LYRICS, state.karaokeLyrics)
+            .putString("lyrics_style", state.lyricsStyle)
             .putBoolean(KEY_BLUR_LYRICS, state.blurLyrics)
             .putBoolean(KEY_SCROLL_PLAIN_LYRICS, state.scrollPlainLyrics)
             .putBoolean(KEY_ROMANIZED_LYRICS, state.romanizedLyrics)
@@ -505,6 +510,40 @@ internal object KasanaPrefs {
             .putString(KEY_PLAYLIST_SORT, state.playlistSort)
             .putString(KEY_REMOTE_SORT, state.remoteSort)
             .apply()
+    }
+
+    /** The settings as JSON for the cloud, without what only fits this one phone. */
+    fun exportJson(context: Context): String {
+        val json = org.json.JSONObject()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all.forEach { (key, value) ->
+            if (key !in LOCAL_ONLY_KEYS && value != null) {
+                json.put(key, if (value is Set<*>) org.json.JSONArray(value.toList()) else value)
+            }
+        }
+        return json.toString()
+    }
+
+    /** Takes settings saved by [exportJson]. A value of another type than the stored one is left. */
+    fun importJson(context: Context, text: String) {
+        val json = org.json.JSONObject(text)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val current = prefs.all
+        val editor = prefs.edit()
+        json.keys().forEach { key ->
+            if (key in LOCAL_ONLY_KEYS) return@forEach
+            val value = json.get(key)
+            val old = current[key] ?: return@forEach
+            when {
+                old is Boolean && value is Boolean -> editor.putBoolean(key, value)
+                old is Int && value is Number -> editor.putInt(key, value.toInt())
+                old is Long && value is Number -> editor.putLong(key, value.toLong())
+                old is Float && value is Number -> editor.putFloat(key, value.toFloat())
+                old is String && value is String -> editor.putString(key, value)
+                old is Set<*> && value is org.json.JSONArray ->
+                    editor.putStringSet(key, (0 until value.length()).map(value::getString).toSet())
+            }
+        }
+        editor.commit()
     }
 
     fun getDefaultLikePlaylist(context: Context, provider: String): Pair<String, String>? {
@@ -598,6 +637,8 @@ internal fun SettingsScreen(
     val s4 = remember(strings.localeTag) { stage4StringsFor(strings.localeTag) }
     val s5 = remember(strings.localeTag) { stage5StringsFor(strings.localeTag) }
     var settingsQuery by remember { mutableStateOf("") }
+    var showStylePicker by remember { mutableStateOf(false) }
+    val cloud = remember(strings.localeTag) { io.github.kasateo.kasana.i18n.cloudStringsFor(strings.localeTag) }
     var showUpdateChannelPicker by remember { mutableStateOf(false) }
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -1003,6 +1044,9 @@ internal fun SettingsScreen(
                 ) {
                     when (pageTab) {
                     SettingsTabItem.General -> {
+                        item(key = "cloud") {
+                            CloudSection(settings = settings, onSettingsChange = onSettingsChange)
+                        }
                         item(key = "lang") {
                         SettingsGroup(title = strings.languageGroup) {
                             LanguageSelectorSection(
@@ -1472,6 +1516,15 @@ internal fun SettingsScreen(
                                         onSettingsChange(settings.copy(karaokeLyrics = on))
                                     },
                                 )
+                                if (settings.karaokeLyrics) {
+                                    SettingsDivider()
+                                    SettingsActionRow(
+                                        title = cloud.lyricsStyle,
+                                        subtitle = cloud.lyricsStyleDetail,
+                                        actionLabel = LyricsStyle.fromId(settings.lyricsStyle).label,
+                                        onClick = { showStylePicker = true },
+                                    )
+                                }
                                 SettingsDivider()
                                 SettingsSwitchRow(
                                     title = s3.blurLyrics,
@@ -1705,6 +1758,19 @@ internal fun SettingsScreen(
                 onSettingsChange(settings.copy(streamQuality = id))
             },
             onDismiss = { showQualityPicker = false },
+        )
+    }
+
+    if (showStylePicker) {
+        RadioOptionSheet(
+            title = cloud.lyricsStyle,
+            options = LyricsStyle.entries.map { Triple(it.id, it.label, null as String?) },
+            selectedId = settings.lyricsStyle,
+            onSelect = { id ->
+                showStylePicker = false
+                onSettingsChange(settings.copy(lyricsStyle = id))
+            },
+            onDismiss = { showStylePicker = false },
         )
     }
 

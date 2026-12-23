@@ -1,5 +1,8 @@
 package io.github.kasateo.kasana
 
+import io.github.kasateo.kasana.data.KasanaCloud
+import androidx.lifecycle.lifecycleScope
+import android.content.Intent
 import android.Manifest
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -108,6 +111,8 @@ internal fun rememberIsNetworkOnline(context: Context): Boolean {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KasanaCloud.restore(this)
+        if (savedInstanceState == null) handleSignInLink(intent)
         LocalMusicScanner.ensureImageLoader(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -135,6 +140,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleSignInLink(intent)
+    }
+
+    private fun handleSignInLink(intent: Intent?) {
+        val link = intent?.data ?: return
+        lifecycleScope.launch { KasanaCloud.finishSignIn(applicationContext, link) }
     }
 }
 
