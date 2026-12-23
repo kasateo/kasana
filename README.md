@@ -136,6 +136,7 @@ It is not a tool for ripping or downloading protected content.</sub>
 
 Windows 10 and 11 (x64): download the installer or the portable `.zip` from
 [Releases](https://github.com/kasateo/kasana/releases/latest).<br>
+Android 8.0 and later (arm64) has an app of its own, in [`android/`](./android).<br>
 Other platforms are built from source for now.
 
 <br>
