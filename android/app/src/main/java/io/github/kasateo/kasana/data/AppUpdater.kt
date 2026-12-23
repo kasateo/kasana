@@ -225,6 +225,9 @@ internal suspend fun checkLatestRelease(
             }
             if (release != null) {
                 AppUpdateStatus.Available(release)
+            } else if (!isNightly && isNewerVersion(JSONObject(body).optString("tag_name"), currentVersion)) {
+                // The release is out but its APK is still building, so ask again later.
+                AppUpdateStatus.Idle
             } else {
                 AppUpdateStatus.UpToDate(currentVersion)
             }
