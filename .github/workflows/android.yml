@@ -81,6 +81,11 @@ jobs:
           if [ -n "$KS_B64" ]; then
             printf '%s' "$KS_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
             export KASANA_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          else
+            # Name the cached key: Gradle looks for its own debug key elsewhere on the runner and
+            # would sign every build with a new one.
+            export KASANA_KEYSTORE_PATH="$HOME/.android/debug.keystore"
+            export KASANA_KEYSTORE_PASSWORD=android KASANA_KEY_ALIAS=androiddebugkey KASANA_KEY_PASSWORD=android
           fi
           chmod +x android/gradlew
           set -o pipefail
