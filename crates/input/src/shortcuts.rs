@@ -8,13 +8,13 @@ use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, Opera
 use ui::{FORM_CONTEXT, INPUT_CONTEXT, MENU_CONTEXT, TABLE_CONTEXT};
 
 use crate::{
-    CopyTrackInfo, CycleRepeat, DecreaseFontSize, JumpToTime, ShowPlaying, ShowShortcuts, IncreaseFontSize, NavigateBack, NavigateForward, OpenAlbums,
-    OpenArtists, OpenEqualizer, OpenFilter, OpenHistory, OpenHome, OpenPlaylists, OpenRadio, OpenSearch,
-    OpenSettings, OpenSongs, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT, SeekBack,
-    SeekForward, SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback,
-    ToggleEditMode, TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleSidebar,
-    ToggleWindowFullscreen, VolumeDown,
-    VolumeUp, WORKSPACE_CONTEXT,
+    CopyTrackInfo, CycleRepeat, DecreaseFontSize, IncreaseFontSize, JumpToTime, NavigateBack,
+    NavigateForward, OpenAlbums, OpenArtists, OpenEqualizer, OpenFilter, OpenHistory, OpenHome,
+    OpenPlaylists, OpenRadio, OpenSearch, OpenSettings, OpenSongs, POWERBAR_CONTEXT, Refresh,
+    ResetFontSize, RestartTrack, SEARCH_CONTEXT, SeekBack, SeekForward, ShowPlaying, ShowShortcuts,
+    SongNext, SongPrevious, StopAfterTrack, ToggleEditMode, ToggleFullscreen, ToggleLyrics,
+    ToggleMute, TogglePlayback, TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleSidebar,
+    ToggleWindowFullscreen, VolumeDown, VolumeUp, WORKSPACE_CONTEXT,
 };
 
 /// The modifiers that make a keystroke a command rather than typing. A key pressed without any
@@ -433,6 +433,33 @@ const SHORTCUTS: &[Shortcut] = &[
         scope: Scope::Anywhere,
         bind: bind::<ResetFontSize>,
         defaults: &["cmd-0", "ctrl-0"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "toggle-mute",
+        key: "keybind-toggle-mute",
+        section: Section::Playback,
+        scope: Scope::AwayFromText,
+        bind: bind::<ToggleMute>,
+        defaults: &["m"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "restart-track",
+        key: "keybind-restart-track",
+        section: Section::Playback,
+        scope: Scope::AwayFromText,
+        bind: bind::<RestartTrack>,
+        defaults: &["0"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "stop-after-track",
+        key: "keybind-stop-after-track",
+        section: Section::Playback,
+        scope: Scope::AwayFromText,
+        bind: bind::<StopAfterTrack>,
+        defaults: &["s"],
         mac: &[],
     },
     Shortcut {

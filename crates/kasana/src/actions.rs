@@ -1,14 +1,17 @@
+use std::time::Duration;
+
 use gpui::{App, Context, Global, Menu, MenuItem, OsAction};
 use i18n::t;
 use input::{
-    CloseWindow, CopyTrackInfo, CycleRepeat, JumpToTime, ShowPlaying, ShowShortcuts, DecreaseFontSize, Hide, HideOthers, IncreaseFontSize, MinimizeWindow,
-    OpenSettings, Quit, Redo, Refresh, ResetFontSize, SeekBack, SeekForward, ShowAll, SignOut,
-    SongNext, SongPrevious, TogglePlayback, ToggleRepeat, ToggleShuffle, Undo, VolumeDown,
+    CloseWindow, CopyTrackInfo, CycleRepeat, DecreaseFontSize, Hide, HideOthers, IncreaseFontSize,
+    JumpToTime, MinimizeWindow, OpenSettings, Quit, Redo, Refresh, ResetFontSize, RestartTrack,
+    SeekBack, SeekForward, ShowAll, ShowPlaying, ShowShortcuts, SignOut, SongNext, SongPrevious,
+    StopAfterTrack, ToggleMute, TogglePlayback, ToggleRepeat, ToggleShuffle, Undo, VolumeDown,
     VolumeUp, ZoomWindow,
 };
 use music::ItemId;
 use router::Destination;
-use state::{AppSettings, Equalizer, Kasana, Quick, QuickDialog, Shelf};
+use state::{AppSettings, Equalizer, Kasana, Quick, QuickDialog, Shelf, Sleep};
 use ui::{ActiveTheme as _, Copy, Cut, Look, Paste, SelectAll, Theme};
 
 /// How far one font size shortcut moves the size, the same step as the buttons in Settings.
@@ -122,6 +125,19 @@ pub fn register(lingers: bool, cx: &mut App) {
     cx.on_action(|_: &VolumeDown, cx: &mut App| nudge_volume(cx, -1));
     cx.on_action(|_: &SeekBack, cx: &mut App| skip(cx, false));
     cx.on_action(|_: &SeekForward, cx: &mut App| skip(cx, true));
+
+    cx.on_action(|_: &ToggleMute, cx: &mut App| {
+        let playback = Kasana::global(cx).playback.clone();
+        playback.update(cx, |playback, cx| {
+            let muted = playback.muted(cx);
+            playback.set_muted(!muted, cx);
+        });
+    });
+    cx.on_action(|_: &RestartTrack, cx: &mut App| {
+        let playback = Kasana::global(cx).playback.clone();
+        playback.update(cx, |playback, cx| playback.seek(Duration::ZERO, cx));
+    });
+    cx.on_action(|_: &StopAfterTrack, cx: &mut App| stop_after_track(cx));
 
     cx.on_action(|_: &JumpToTime, cx: &mut App| toggle_quick(QuickDialog::Jump, cx));
     cx.on_action(|_: &ShowShortcuts, cx: &mut App| toggle_quick(QuickDialog::Shortcuts, cx));
@@ -250,6 +266,17 @@ fn nudge_volume(cx: &mut App, steps: i8) {
 fn skip(cx: &mut App, forward: bool) {
     let playback = Kasana::global(cx).playback.clone();
     playback.update(cx, |playback, cx| playback.skip(forward, cx));
+}
+
+/// Asks playback to pause when this track ends, or takes the request back.
+fn stop_after_track(cx: &mut App) {
+    let playback = Kasana::global(cx).playback.clone();
+    let (next, toast) = match playback.read(cx).sleep() {
+        Some(Sleep::EndOfTrack) => (None, "toast-sleep-off"),
+        _ => (Some(Sleep::EndOfTrack), "toast-sleep-end-of-track"),
+    };
+    playback.update(cx, |playback, cx| playback.set_sleep(next, cx));
+    state::Toasts::show(state::Outcome::Info, toast, cx);
 }
 
 /// Opens `dialog`, or closes it when it is already open.

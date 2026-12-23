@@ -20,7 +20,9 @@ Set-Content Cargo.toml $cargo -NoNewline
 $section = "## $Version`n`n### Changed`n`n" + (($Notes | ForEach-Object { "- $_" }) -join "`n") + "`n`n"
 $log = Get-Content CHANGELOG.md -Raw
 $first = $log.IndexOf("`n## ") + 1
-Set-Content CHANGELOG.md $log.Insert($first, $section) -NoNewline
+if ($log -notmatch "(?m)^## $([regex]::Escape($Version))\s*$") {
+    Set-Content CHANGELOG.md $log.Insert($first, $section) -NoNewline
+}
 
 cargo update --workspace
 cargo check --workspace --all-targets --locked

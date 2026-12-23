@@ -715,6 +715,9 @@ settings-fs-reset-detail = Put every fullscreen element back where it started
 settings-origin = Kasana is the same Sonora, continued
 # What a screen reader says for the author link in About.
 settings-author-link = kasateo, opens kasateo.lol
+keybind-toggle-mute = Mute or unmute
+keybind-restart-track = Restart the track
+keybind-stop-after-track = Stop after this track
 keybind-jump-to-time = Jump to a time
 keybind-copy-track-info = Copy track info
 keybind-show-playing = Go to the playing album

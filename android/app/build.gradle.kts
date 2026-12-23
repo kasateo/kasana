@@ -11,36 +11,44 @@ val isReleaseBuild = gradle.startParameter.taskNames.any {
     it.contains("Release", ignoreCase = true)
 }
 val rustProfile = if (isReleaseBuild) "release" else "debug"
-val rustTargetDir = repoRoot.resolve("target/aarch64-linux-android/$rustProfile")
-val rustLib = rustTargetDir.resolve("libkasana_ffi.so")
+// Android ABI to Rust target.
+val abis = mapOf(
+    "arm64-v8a" to "aarch64-linux-android",
+    "armeabi-v7a" to "armv7-linux-androideabi",
+    "x86_64" to "x86_64-linux-android",
+)
+fun rustLibFor(target: String) = repoRoot.resolve("target/$target/$rustProfile/libkasana_ffi.so")
+val rustLib = rustLibFor("aarch64-linux-android")
 val appVersionName = providers.gradleProperty("kasanaVersionName").orElse("0.1.0").get()
 val appVersionCode = providers.gradleProperty("kasanaVersionCode").map(String::toInt).orElse(1).get()
 
-val buildRustLib = tasks.register<Exec>("buildRustLib") {
-    workingDir = repoRoot
-    environment(
-        "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS",
-        listOfNotNull(
-            System.getenv("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS")?.takeIf { it.isNotBlank() },
-            "-C link-arg=-Wl,-z,max-page-size=16384",
-        ).joinToString(" "),
-    )
-    val args = mutableListOf(
-        "cargo", "build",
-        "-p", "kasana-ffi",
-        "--lib",
-        "--target", "aarch64-linux-android",
-    )
-    if (isReleaseBuild) {
-        args += "--release"
-    }
-    commandLine(args)
-}
+val buildRustLib = tasks.register("buildRustLib")
+val copyRustLib = tasks.register("copyRustLib")
 
-val copyRustLib = tasks.register<Copy>("copyRustLib") {
-    dependsOn(buildRustLib)
-    from(rustLib)
-    into(layout.projectDirectory.dir("src/main/jniLibs/arm64-v8a"))
+abis.forEach { (abi, target) ->
+    val build = tasks.register<Exec>("buildRustLib-$abi") {
+        workingDir = repoRoot
+        val flags = "CARGO_TARGET_" + target.uppercase().replace('-', '_') + "_RUSTFLAGS"
+        environment(
+            flags,
+            listOfNotNull(
+                System.getenv(flags)?.takeIf { it.isNotBlank() },
+                "-C link-arg=-Wl,-z,max-page-size=16384",
+            ).joinToString(" "),
+        )
+        val args = mutableListOf("cargo", "build", "-p", "kasana-ffi", "--lib", "--target", target)
+        if (isReleaseBuild) {
+            args += "--release"
+        }
+        commandLine(args)
+    }
+    val copy = tasks.register<Copy>("copyRustLib-$abi") {
+        dependsOn(build)
+        from(rustLibFor(target))
+        into(layout.projectDirectory.dir("src/main/jniLibs/$abi"))
+    }
+    buildRustLib.configure { dependsOn(build) }
+    copyRustLib.configure { dependsOn(copy) }
 }
 
 val generateUniffiBindings = tasks.register<Exec>("generateUniffiBindings") {
@@ -77,7 +85,7 @@ android {
         versionName = appVersionName
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += abis.keys
         }
     }
 
@@ -105,7 +113,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
