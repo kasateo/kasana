@@ -31,6 +31,10 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
 
+      # The bindings generator is a host build of kasana-ffi, which links ALSA on Linux.
+      - name: host audio headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+
       - name: rust toolchain
         run: rustup toolchain install && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 
@@ -79,13 +83,21 @@ jobs:
             export KASANA_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           fi
           chmod +x android/gradlew
+          set -o pipefail
           android/gradlew -p android assembleRelease \
             -PkasanaVersionName="$version" \
-            -PkasanaVersionCode=$((major * 10000 + minor * 100 + patch))
+            -PkasanaVersionCode=$((major * 10000 + minor * 100 + patch)) 2>&1 | tee "$RUNNER_TEMP/build.log"
           mkdir dist
           cp android/app/build/outputs/apk/*/*.apk "dist/Kasana-$version-android.apk"
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           echo "::notice title=apk signer::$("$signer" verify --print-certs dist/*.apk | grep -m1 SHA-256)"
+
+      # Job logs need a login to read, annotations do not.
+      - name: show build errors
+        if: failure()
+        run: |
+          grep -E '^(e:|error)|What went wrong' -A3 "$RUNNER_TEMP/build.log" \
+            | head -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
 
       - uses: actions/upload-artifact@v4
         with:

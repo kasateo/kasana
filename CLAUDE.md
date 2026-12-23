@@ -34,7 +34,7 @@ scripts/package-windows.sh target/release dist     # installer, zip, SHA256SUMS 
 ## Android
 
 `android/` is a Jetpack Compose app over `crates/kasana-ffi` (UniFFI). It does not use gpui or the
-desktop provider crates: the FFI crate has its own provider code and shares only `storage`.
-YouTube Music, TIDAL, SoundCloud, Subsonic, Jellyfin, Plex and local files are there. Spotify,
-Apple Music and Deezer are only on the desktop or partial on the phone, check before claiming
-otherwise.
+desktop providers except Spotify: the FFI crate has its own provider code.
+YouTube Music, TIDAL, SoundCloud, Subsonic, Jellyfin, Plex and local files are there, and Spotify
+goes through the desktop `spotify` crate (`spotify_bridge.rs`). Apple Music and Deezer are only on
+the desktop or partial on the phone, check before claiming otherwise.

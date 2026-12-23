@@ -1,6 +1,8 @@
 mod media;
 
+pub use media::Ticket;
 pub(super) use media::offline;
+pub(crate) use media::ticket;
 
 use std::sync::Arc;
 use std::time::Duration;

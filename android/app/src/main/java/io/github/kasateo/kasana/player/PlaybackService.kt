@@ -806,6 +806,7 @@ private class HeaderAwareHttpDataSource(
     private var deezerKey: String? = null
     private var deezerOffset: Long = 0L
     private var deezerSkipBytes: Int = 0
+    private var spotifyCipher: javax.crypto.Cipher? = null
     private var rawBuf: ByteArray? = null
     private var rawBufLen: Int = 0
     private var clearQueue = ByteArray(0)
@@ -864,6 +865,17 @@ private class HeaderAwareHttpDataSource(
         clearEnd = 0
         eofReached = false
 
+        val spotify = SpotifyStreams.ticket(dataSpec.uri.toString())
+        spotifyCipher = null
+        if (spotify != null) {
+            // Spotify's own header is skipped, so the player and its cache see a plain Ogg file.
+            deezerKey = null
+            val from = dataSpec.position + spotify.headerBytes.toLong()
+            val opened = dataSource.open(dataSpec.buildUpon().setPosition(from).build())
+            spotifyCipher = SpotifyStreams.cipher(spotify, from)
+            return opened
+        }
+
         if (dzKey == null) {
             deezerKey = null
             deezerOffset = 0L
@@ -902,6 +914,11 @@ private class HeaderAwareHttpDataSource(
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         val ds = active ?: return C.RESULT_END_OF_INPUT
+        spotifyCipher?.let { cipher ->
+            val count = ds.read(buffer, offset, length)
+            if (count > 0) cipher.update(buffer, offset, count, buffer, offset)
+            return count
+        }
         val key = deezerKey ?: return ds.read(buffer, offset, length)
         if (length == 0) return 0
         if (remainingLength == 0L) return C.RESULT_END_OF_INPUT

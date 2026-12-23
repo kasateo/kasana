@@ -35,6 +35,7 @@ use music::{Features, MusicApi as _, MusicProvider, PlaybackFactory, ProviderSes
 pub use auth::AuthConfig;
 pub use client::SpotifyClient;
 pub use lyrics::SpotifyLyrics;
+pub use playback::Ticket;
 
 pub struct SpotifyProvider {
     account: Arc<auth::Account>,
@@ -42,6 +43,28 @@ pub struct SpotifyProvider {
 }
 
 impl SpotifyProvider {
+    /// Signs in and keeps the grant, without opening playback or Connect.
+    pub async fn sign_in_account(&self, prompt: music::PromptSink) -> Result<()> {
+        let message = (self.browser_confirmation)();
+        self.account.login(prompt, &message).await.map(drop)
+    }
+
+    /// The library and search of the stored account, for an app with a player of its own.
+    pub async fn library(&self) -> Result<Option<Arc<SpotifyClient>>> {
+        let session = self.account.session().await?;
+        Ok(session.map(|session| Arc::new(SpotifyClient::new(session))))
+    }
+
+    /// What an app with a player of its own needs to stream a track: see [`Ticket`].
+    pub async fn ticket(&self, track_id: &str, quality: music::Quality) -> Result<Ticket> {
+        let session = self
+            .account
+            .session()
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Spotify is not signed in"))?;
+        playback::ticket(&session, track_id, quality).await
+    }
+
     /// A smaller copy of a Spotify cover, portrait or playlist picture that still covers `edge`
     /// physical pixels, for the artwork cache. `None` for a url Spotify's image server did not
     /// hand out.

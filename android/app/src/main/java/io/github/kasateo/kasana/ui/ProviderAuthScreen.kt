@@ -352,6 +352,10 @@ internal fun ProviderAuthScreen(
                         youtubeDoneAction = onClick
                     },
                 )
+                MusicProviderOption.Spotify -> SpotifySignInContent(
+                    dataDir = dataDir,
+                    onSuccess = onSuccess,
+                )
                 MusicProviderOption.Deezer -> DeezerWebSignInContent(
                     dataDir = dataDir,
                     onSuccess = onSuccess,

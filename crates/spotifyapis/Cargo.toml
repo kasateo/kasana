@@ -29,5 +29,9 @@ tempfile.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 
+[target.'cfg(target_os = "android")'.dependencies]
+# Android's certificate store cannot be read without JNI, so the roots are bundled.
+webpki-roots.workspace = true
+
 [lints]
 workspace = true

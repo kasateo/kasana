@@ -660,6 +660,31 @@ async fn head_file(file_id: &str) -> Option<Bytes> {
     }
 }
 
+/// A track's encrypted Ogg file and the key that opens it. The file is AES-128-CTR under `key`
+/// from the counter `counter`, and its first `header` bytes belong to Spotify rather than to Ogg.
+pub struct Ticket {
+    pub urls: Vec<String>,
+    pub key: [u8; 16],
+    pub counter: [u8; 16],
+    pub header: u64,
+}
+
+pub(crate) async fn ticket(session: &Session, id: &str, quality: Quality) -> Result<Ticket> {
+    let mut media = resolve_media(session, id, quality).await?;
+    media.fetch_key(session).await?;
+    let urls = session
+        .api()
+        .audio_urls(&media.facts.file_id)
+        .await
+        .map_err(sign_in_error)?;
+    Ok(Ticket {
+        urls,
+        key: media.facts.key.context("Spotify sent no audio key")?,
+        counter: MEDIA_COUNTER,
+        header: VORBIS_HEADER_LEN,
+    })
+}
+
 /// Resolves the track and its playable file for playback or saving.
 async fn resolve_media(session: &Session, id: &str, quality: Quality) -> Result<ResolvedMedia> {
     let requested = format!("spotify:track:{id}");

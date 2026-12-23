@@ -343,8 +343,29 @@ async fn response_bytes(response: Response) -> Result<Bytes> {
     Ok(body.into())
 }
 
-fn api_client() -> reqwest::ClientBuilder {
+/// Android's certificate store needs JNI set up first, so the bundled roots stand in for it.
+#[cfg(target_os = "android")]
+fn builder() -> reqwest::ClientBuilder {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    match rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+    {
+        Ok(config) => Client::builder()
+            .use_preconfigured_tls(config.with_root_certificates(roots).with_no_client_auth()),
+        Err(_) => Client::builder(),
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn builder() -> reqwest::ClientBuilder {
     Client::builder()
+}
+
+fn api_client() -> reqwest::ClientBuilder {
+    builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(API_TIMEOUT)
@@ -374,7 +395,7 @@ pub fn media_client() -> Result<&'static Client> {
     initialize_tls();
     MEDIA
         .get_or_init(|| {
-            Client::builder()
+            builder()
                 .https_only(true)
                 .connect_timeout(Duration::from_secs(5))
                 .read_timeout(Duration::from_secs(8))

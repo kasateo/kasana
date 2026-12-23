@@ -26,6 +26,7 @@ import uniffi.kasana_ffi.RemoteTrack
 import uniffi.kasana_ffi.eqReadFdLoudness
 import uniffi.kasana_ffi.eqSetTrackLoudness
 import uniffi.kasana_ffi.fetchUpNextTracks
+import io.github.kasateo.kasana.player.SpotifyStreams
 import uniffi.kasana_ffi.resolveTrackStream
 import java.io.File
 
@@ -124,6 +125,9 @@ internal suspend fun KasanaAppState.buildRemoteMediaItem(
         } else {
             val streamResult = runCatching {
                 withContext(Dispatchers.IO) {
+                    if (track.provider == "spotify") {
+                        return@withContext SpotifyStreams.resolve(context, track.id, settings.streamQuality)
+                    }
                     resolveTrackStream(
                         track.id,
                         track.provider,

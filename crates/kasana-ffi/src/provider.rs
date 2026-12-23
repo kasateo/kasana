@@ -217,6 +217,9 @@ pub(crate) fn fetch_provider_library_impl(
     data_dir: &str,
     provider: &str,
 ) -> Result<Vec<RemoteTrack>, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::library(data_dir);
+    }
     let Some(session) = load_session(data_dir, provider) else {
         return Err(KasanaError::NotSignedIn {
             provider: provider.to_string(),
@@ -306,6 +309,9 @@ pub(crate) fn fetch_provider_playlists_impl(
     data_dir: &str,
     provider: &str,
 ) -> Result<Vec<RemotePlaylist>, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::playlists(data_dir);
+    }
     let Some(session) = load_session(data_dir, provider) else {
         return Err(KasanaError::NotSignedIn {
             provider: provider.to_string(),
@@ -380,6 +386,9 @@ pub(crate) fn fetch_provider_playlist_tracks_impl(
     provider: &str,
     playlist_id: &str,
 ) -> Result<Vec<RemoteTrack>, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::playlist_tracks(data_dir, playlist_id);
+    }
     let Some(session) = load_session(data_dir, provider) else {
         return Err(KasanaError::NotSignedIn {
             provider: provider.to_string(),
@@ -792,6 +801,9 @@ pub(crate) fn search_provider_tracks_impl(
     provider: &str,
     query: &str,
 ) -> Result<Vec<RemoteTrack>, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::search(data_dir, query.trim()).map(|found| found.tracks);
+    }
     Ok(search_provider_impl(data_dir, provider, query)?.tracks)
 }
 
@@ -800,6 +812,9 @@ pub(crate) fn search_provider_impl(
     provider: &str,
     query: &str,
 ) -> Result<RemoteSearchResults, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::search(data_dir, query.trim());
+    }
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(RemoteSearchResults::default());
@@ -909,6 +924,9 @@ pub(crate) fn fetch_provider_album_tracks_impl(
     provider: &str,
     album_id: &str,
 ) -> Result<Vec<RemoteTrack>, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::album_tracks(data_dir, album_id);
+    }
     let aid = album_id.trim();
     if aid.is_empty() {
         return Err(KasanaError::Parse {
@@ -992,6 +1010,9 @@ pub(crate) fn fetch_provider_artist_detail_impl(
     provider: &str,
     artist_id: &str,
 ) -> Result<RemoteArtistDetail, KasanaError> {
+    if provider == "spotify" {
+        return crate::spotify_bridge::artist(data_dir, artist_id);
+    }
     let aid = artist_id.trim();
     if aid.is_empty() {
         return Err(KasanaError::Parse {

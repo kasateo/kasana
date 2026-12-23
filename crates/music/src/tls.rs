@@ -14,6 +14,22 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use rustls_platform_verifier::Verifier;
 
+/// Android's certificate store needs JNI set up first, so the bundled roots stand in for it.
+#[cfg(target_os = "android")]
+fn config() -> Option<ClientConfig> {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut config = ClientConfig::builder_with_provider(provider)
+        .with_protocol_versions(rustls::ALL_VERSIONS)
+        .ok()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    Some(config)
+}
+
 /// The setup reqwest would build for a client with its defaults, around the shared verifier.
 /// `None` when the crypto provider refused it, which leaves clients to reqwest's own setup.
 static CONFIG: LazyLock<Option<ClientConfig>> = LazyLock::new(config);
@@ -109,6 +125,7 @@ impl ServerCertVerifier for Roots {
 }
 
 /// Builds the shared setup with the crypto provider the app installed, or ring when none is.
+#[cfg(not(target_os = "android"))]
 fn config() -> Option<ClientConfig> {
     let provider = CryptoProvider::get_default()
         .cloned()

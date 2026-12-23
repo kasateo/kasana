@@ -11,11 +11,18 @@ use std::sync::OnceLock;
 /// The variable that names the one folder everything goes to.
 pub const HOME: &str = "KASANA_HOME";
 
+static OWN: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// Keeps everything in `folder`, for a platform whose system folders cannot be asked, such as
+/// Android. It only takes hold before the first folder is read.
+pub fn settle(folder: PathBuf) {
+    let _ = OWN.set(Some(folder));
+}
+
 /// The folder `KASANA_HOME` names, or `None` while Kasana uses the system's folders. A relative
 /// path is read from the folder Kasana was started in. A copy with a folder of its own leaves
 /// what the whole system shares alone, such as the link scheme and the login entry.
 pub fn own() -> Option<&'static Path> {
-    static OWN: OnceLock<Option<PathBuf>> = OnceLock::new();
     OWN.get_or_init(|| {
         let named = std::env::var_os(HOME).filter(|name| !name.is_empty())?;
         let named = PathBuf::from(named);

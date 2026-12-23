@@ -20,6 +20,11 @@ flate2.workspace = true
 kakasi.workspace = true
 lofty.workspace = true
 log.workspace = true
+anyhow.workspace = true
+folders = { package = "folders", path = "../folders" }
+music.workspace = true
+spotify.workspace = true
+tokio.workspace = true
 md-5.workspace = true
 pinyin.workspace = true
 reqwest.workspace = true
@@ -34,7 +39,7 @@ sha1.workspace = true
 sha2.workspace = true
 storage.workspace = true
 uniffi.workspace = true
-webpki-roots = "1.0.12"
+webpki-roots.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 uniffi = { workspace = true, features = ["cli"] }

@@ -283,6 +283,7 @@ internal enum class VisualizerStyleOption(val id: String) {
 
 internal enum class MusicProviderOption(val slug: String, val displayName: String) {
     Offline(PROVIDER_OFFLINE, "Offline"),
+    Spotify("spotify", "Spotify"),
     YouTubeMusic("youtube", "YouTube Music"),
     Tidal("tidal", "TIDAL"),
     Deezer("deezer", "Deezer"),
@@ -299,6 +300,7 @@ internal enum class MusicProviderOption(val slug: String, val displayName: Strin
         Offline -> R.drawable.ic_kasana_music_note
         YouTubeMusic -> R.drawable.ic_provider_youtube
         Tidal -> R.drawable.ic_provider_tidal
+        Spotify -> R.drawable.ic_provider_spotify
         Deezer -> R.drawable.ic_provider_deezer
         SoundCloud -> R.drawable.ic_provider_soundcloud
         Subsonic -> R.drawable.ic_provider_subsonic
@@ -310,6 +312,7 @@ internal enum class MusicProviderOption(val slug: String, val displayName: Strin
         Offline -> KasanaTextPrimary
         YouTubeMusic -> Color(0xFFFF0033)
         Tidal -> KasanaTextPrimary
+        Spotify -> Color(0xFF1ED760)
         Deezer -> Color(0xFFA238FF)
         SoundCloud -> Color(0xFFFF5500)
         Subsonic -> Color(0xFFFFA31A)
@@ -1382,7 +1385,7 @@ internal fun SettingsScreen(
                         }
 
                         }
-                        if (activeProvider == MusicProviderOption.YouTubeMusic || activeProvider == MusicProviderOption.Tidal || activeProvider == MusicProviderOption.Deezer || activeProvider == MusicProviderOption.SoundCloud) {
+                        if (activeProvider == MusicProviderOption.Spotify || activeProvider == MusicProviderOption.YouTubeMusic || activeProvider == MusicProviderOption.Tidal || activeProvider == MusicProviderOption.Deezer || activeProvider == MusicProviderOption.SoundCloud) {
                         item(key = "quality") {
                             SettingsGroup(title = s2.streamQuality) {
                                 SettingsActionRow(
@@ -2579,7 +2582,7 @@ private fun normalizeTranscodeBitrate(raw: Int): Int = when (raw) {
 }
 
 private fun effectiveQualityId(id: String, provider: MusicProviderOption): String = when (provider) {
-    MusicProviderOption.YouTubeMusic, MusicProviderOption.SoundCloud -> when (id) {
+    MusicProviderOption.Spotify, MusicProviderOption.YouTubeMusic, MusicProviderOption.SoundCloud -> when (id) {
         "hi-res", "lossless", "high" -> "high"
         "normal" -> "normal"
         "low" -> "low"
@@ -2590,7 +2593,7 @@ private fun effectiveQualityId(id: String, provider: MusicProviderOption): Strin
 
 private fun qualityOptionsFor(provider: MusicProviderOption, s2: Stage2Strings): List<Pair<String, String>> =
     when (provider) {
-        MusicProviderOption.YouTubeMusic, MusicProviderOption.SoundCloud -> listOf(
+        MusicProviderOption.Spotify, MusicProviderOption.YouTubeMusic, MusicProviderOption.SoundCloud -> listOf(
             "high" to s2.qualityHigh,
             "normal" to s2.qualityNormal,
             "low" to s2.qualityLow,

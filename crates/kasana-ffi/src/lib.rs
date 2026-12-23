@@ -13,6 +13,7 @@ mod soundcloud;
 #[allow(dead_code, unused_imports)]
 mod spectrum;
 mod sponsorblock;
+mod spotify_bridge;
 mod tags;
 
 use std::path::PathBuf;
@@ -171,6 +172,9 @@ pub fn has_provider_session(data_dir: String, provider: String) -> bool {
 
 #[uniffi::export]
 pub fn delete_provider_session(data_dir: String, provider: String) -> bool {
+    if provider == "spotify" {
+        spotify_bridge::sign_out(&data_dir);
+    }
     auth::delete_provider_session_impl(&data_dir, &provider)
 }
 
