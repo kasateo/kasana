@@ -100,8 +100,16 @@ free-opacity = Change opacity
 free-card = Card behind it
 free-return = Back to its bar
 free-return-tip = Put it back where it stands by default
-free-hide = Hide
+free-hide = Hide
+
 free-lock = Lock in place (no moving or resizing)
+free-hold = Moves along with. Attach several to one element and they move as a group
+free-hold-auto = Attach: auto
+free-hold-auto-player = Auto: player
+free-hold-auto-dock = Auto: menu
+free-hold-player = With the player
+free-hold-dock = With the menu
+free-hold-free = On its own
 free-reset-confirm = Press again to reset all
 free-reset-tip = Put every part back where it stands by default (press twice)
 free-presets = Layouts

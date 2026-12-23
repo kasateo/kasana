@@ -16,7 +16,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Entity, Global, MouseButton, SharedString, Window, deferred, div, px};
 use i18n::t;
 use router::Destination;
-use state::{EditMode, Item, Kasana};
+use state::{FreeHold, EditMode, Item, Kasana};
 use ui::{ActiveTheme as _, Button, Input};
 
 use super::{Shape, catcher, figure, flying, held, label, landing, landing_spot, lifted, offered};
@@ -308,6 +308,32 @@ fn selection_row(layout: &state::FreeLayout, cx: &App) -> Option<AnyElement> {
                         .tooltip("free-return-tip")
                         .on_click(move |_, _, cx| {
                             freeform::commit(scope, cx, |layout| layout.dock(id))
+                        }),
+                )
+            })
+            .when(floating && freeform::attaches(id, state::FreeHost::Player), |this| {
+                let hold = placement.hold;
+                let mut next = hold.next();
+                if next == FreeHold::Dock && !freeform::attaches(id, state::FreeHost::Dock) {
+                    next = next.next();
+                }
+                let label = match (hold, placement.tie.map(|tie| tie.to)) {
+                    (FreeHold::Free, _) => t!("free-hold-free"),
+                    (FreeHold::Player, _) => t!("free-hold-player"),
+                    (FreeHold::Dock, _) => t!("free-hold-dock"),
+                    (_, Some(state::FreeHost::Player)) => t!("free-hold-auto-player"),
+                    (_, Some(state::FreeHost::Dock)) => t!("free-hold-auto-dock"),
+                    (_, None) => t!("free-hold-auto"),
+                };
+                this.child(
+                    Button::new("free-hold")
+                        .ghost()
+                        .small()
+                        .icon("icons/link.svg")
+                        .label(label)
+                        .tooltip("free-hold")
+                        .on_click(move |_, window, cx| {
+                            freeform::set_hold(scope, id, next, window, cx)
                         }),
                 )
             })

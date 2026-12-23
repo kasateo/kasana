@@ -89,7 +89,7 @@ pub use equalizer::{DeviceRule, Equalizer, RuleDevice, Sound};
 pub use folder::FolderShuffle;
 pub use freeform::{
     Anchor as FreeAnchor, Freeform, Layout as FreeLayout, Placement as FreePlacement,
-    Rect as FreeRect, Spot as FreeSpot,
+    Hold as FreeHold, Host as FreeHost, Rect as FreeRect, Spot as FreeSpot, Tie as FreeTie,
 };
 pub use fullscreen_layout::{
     Align, Element as FsElement, FullscreenLayout, SCALE_MAX, SCALE_MIN, SCOPE as FS_SCOPE,

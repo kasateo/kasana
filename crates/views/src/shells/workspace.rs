@@ -342,6 +342,90 @@ impl Render for Workspace {
             true => bar_height,
             false => Pixels::ZERO,
         };
+        // An island centred on the page stands over the sheet as it is this frame, sliding with
+        // it as a sidebar comes and goes, and reaches over a sidebar only when the sheet is too
+        // narrow for it. One centred on the window takes the whole window for its sheet. A bar
+        // runs along the window's whole foot.
+        let viewport = window.viewport_size().width;
+        let clear = PlayerBar::clear(cx);
+        let beside_bar = freeform::beside_player(full_bar_height - clear * 2., cx);
+        let mut home = None;
+        let island = floating.then(|| {
+            let page = self.settings.read(cx).player_bar_island_page();
+            let (sheet, width) = match page {
+                true => (
+                    overlay_width + left,
+                    viewport - overlay_width - left - right,
+                ),
+                false => (Pixels::ZERO, viewport),
+            };
+            // Off the page the island stands at the window's centre, so turning the page on
+            // glides it over from there.
+            let target = match page && PlayerBar::island_fits(width, window, cx) {
+                true => 0.,
+                false => 1.,
+            };
+            let shift = self
+                .island_shift
+                .get_or_insert_with(|| Sprung::at(target))
+                .follow(target, slide(), SHIFT_REST, window, cx);
+            let span = PlayerBar::island_span(sheet, width, shift, window, cx);
+            let span = PlayerBar::make_room(span, (sheet, width), beside_bar, window, cx);
+            // Where it stands once the right panel is closed.
+            home = Some(match page {
+                true => PlayerBar::island_span(sheet, width + right, 0., window, cx),
+                false => span,
+            });
+            self.hold_island(span, window, cx)
+        });
+        if island.is_none() {
+            self.island_shift = None;
+            self.island_at = None;
+            self.island_glide = None;
+        }
+        // What floating widgets attach to: the pill or the bar, and the dock over it.
+        let height = f32::from(window.viewport_size().height);
+        let bar_top = height - f32::from(bar_height);
+        let bar = |span: Option<(Pixels, Pixels)>| match span {
+            Some((at, width)) => state::FreeRect::new(
+                f32::from(at + clear),
+                bar_top + f32::from(clear),
+                f32::from(width - clear * 2.),
+                f32::from(bar_height - clear * 2.),
+            ),
+            None => {
+                state::FreeRect::new(0., bar_top, f32::from(viewport), f32::from(bar_height))
+            }
+        };
+        let dock_native = freeform::native(main::SCOPE, main::DOCK, cx);
+        let dock_drawn = freeform::drawn(main::DOCK, cx)
+            .filter(|_| freeform::shown(main::SCOPE, main::DOCK, cx));
+        let hosts = |span: Option<(Pixels, Pixels)>, cx: &App| {
+            let player = match (bar_native, bar_shown) {
+                (true, _) => Some(bar(span)),
+                (false, true) => freeform::drawn(main::PLAYER, cx),
+                _ => None,
+            };
+            let dock = dock_drawn.map(|drawn| match dock_native {
+                true => {
+                    let (at, width) = span.unwrap_or((Pixels::ZERO, viewport));
+                    state::FreeRect::new(
+                        f32::from(at + width / 2.) - drawn.w / 2.,
+                        bar_top - f32::from(DOCK_LIFT) - drawn.h,
+                        drawn.w,
+                        drawn.h,
+                    )
+                }
+                false => drawn,
+            });
+            freeform::Hosts { player, dock }
+        };
+        let now = hosts(island, cx);
+        freeform::adopt(hosts(home, cx), now, window, cx);
+        if freeform::set_hosts(now, cx) {
+            // The bar draws the widgets floated out of it, and is cached otherwise.
+            self.player_bar.update(cx, |_, cx| cx.notify());
+        }
         let (dock, dock_floats) = dock(window, cx);
         let dock_room = match dock.is_some() {
             true => DOCK_ROOM,
@@ -426,38 +510,6 @@ impl Render for Workspace {
                 .into_any_element(),
             false => header.into_any_element(),
         });
-        // An island centred on the page stands over the sheet as it is this frame, sliding with
-        // it as a sidebar comes and goes, and reaches over a sidebar only when the sheet is too
-        // narrow for it. One centred on the window takes the whole window for its sheet. A bar
-        // runs along the window's whole foot.
-        let viewport = window.viewport_size().width;
-        let island = floating.then(|| {
-            let page = self.settings.read(cx).player_bar_island_page();
-            let (sheet, width) = match page {
-                true => (
-                    overlay_width + left,
-                    viewport - overlay_width - left - right,
-                ),
-                false => (Pixels::ZERO, viewport),
-            };
-            // Off the page the island stands at the window's centre, so turning the page on
-            // glides it over from there.
-            let target = match page && PlayerBar::island_fits(width, window, cx) {
-                true => 0.,
-                false => 1.,
-            };
-            let shift = self
-                .island_shift
-                .get_or_insert_with(|| Sprung::at(target))
-                .follow(target, slide(), SHIFT_REST, window, cx);
-            let span = PlayerBar::island_span(sheet, width, shift, window, cx);
-            self.hold_island(span, window, cx)
-        });
-        if island.is_none() {
-            self.island_shift = None;
-            self.island_at = None;
-            self.island_glide = None;
-        }
         // A floated bar keeps the island's look at the width the listener gave it.
         let player_spec = main::WIDGETS
             .iter()
@@ -714,10 +766,13 @@ impl Render for Workspace {
                 }
             })
             .child(
+                // Over the player bar's middle, wherever the island stands.
                 div()
                     .absolute()
-                    .left_0()
-                    .right_0()
+                    .map(|this| match island {
+                        Some((at, width)) => this.left(at).w(width),
+                        None => this.left_0().right_0(),
+                    })
                     .bottom(bar_height + DOCK_LIFT)
                     .flex()
                     .justify_center()
@@ -798,6 +853,7 @@ fn dock(window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Vec<gpui::AnyEl
     let pill = div()
         .id("dock")
         .relative()
+        .flex_none()
         .occlude()
         .flex()
         .items_center()
@@ -810,9 +866,7 @@ fn dock(window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Vec<gpui::AnyEl
         .shadow_md()
         .children(parts);
     if freeform::native(main::SCOPE, main::DOCK, cx) {
-        let pill = pill.when(state::EditMode::is_on(cx), |this| {
-            this.child(freeform::recorder(main::SCOPE, main::DOCK))
-        });
+        let pill = pill.child(freeform::recorder(main::SCOPE, main::DOCK));
         return (Some(pill.into_any_element()), floats);
     }
     if let Some(spec) = main::WIDGETS.iter().find(|spec| spec.id == main::DOCK) {

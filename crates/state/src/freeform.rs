@@ -284,6 +284,107 @@ impl Spot {
     }
 }
 
+/// What a floating widget moves along with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hold {
+    /// Not looked at yet: floated before widgets could be attached.
+    #[default]
+    New,
+    /// Whichever element it was let go beside, if any.
+    Auto,
+    Player,
+    Dock,
+    /// The window alone.
+    Free,
+}
+
+impl Hold {
+    /// The choice after this one in the editor.
+    pub fn next(self) -> Self {
+        match self {
+            Self::New | Self::Auto => Self::Player,
+            Self::Player => Self::Dock,
+            Self::Dock => Self::Free,
+            Self::Free => Self::Auto,
+        }
+    }
+}
+
+/// An element that widgets attach to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Host {
+    Player,
+    Dock,
+}
+
+/// Where an attached widget stands from its host, in pixels. The point `edge` along the widget is
+/// `x` away from the point `side` along the host, both from 0 at the left to 1 at the right, and
+/// their middles are `y` apart. So a widget beside the host keeps its gap at any width of either.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tie {
+    pub to: Host,
+    pub side: f32,
+    pub edge: f32,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// How far from an element a widget still attaches to it by itself, across and down.
+const REACH: (f32, f32) = (96., 64.);
+
+impl Tie {
+    /// Ties a widget drawn at `rect` to `host`.
+    pub fn new(to: Host, rect: Rect, host: Rect) -> Self {
+        let (cx, cy) = rect.centre();
+        let along = (cx - host.x) / host.w.max(1.);
+        let (side, edge) = match along {
+            t if t < 0. => (0., 1.),
+            t if t > 1. => (1., 0.),
+            t if t < 1. / 3. => (0., 0.),
+            t if t > 2. / 3. => (1., 1.),
+            _ => (0.5, 0.5),
+        };
+        Self {
+            to,
+            side,
+            edge,
+            x: rect.x + rect.w * edge - host.x - host.w * side,
+            y: cy - host.centre().1,
+        }
+    }
+
+    /// Whether `rect` stands near enough to `host` to attach by itself.
+    pub fn near(rect: Rect, host: Rect) -> bool {
+        let across = (host.x - rect.right()).max(rect.x - host.right());
+        let down = (host.y - rect.bottom()).max(rect.y - host.bottom());
+        across <= REACH.0 && down <= REACH.1
+    }
+
+    /// The spot on a canvas `canvas` big that this tie gives while its host stands at `host`.
+    pub fn spot(&self, host: Rect, canvas: (f32, f32)) -> Spot {
+        let (w, h) = (canvas.0.max(1.), canvas.1.max(1.));
+        Spot {
+            anchor: Anchor::nearest(self.edge, 0.5),
+            x: (host.x + host.w * self.side + self.x - w * self.edge) / w,
+            y: (host.centre().1 + self.y - h / 2.) / h,
+        }
+    }
+
+    /// The room a widget `size` big takes beside its host, left and right of it.
+    pub fn beside(&self, size: (f32, f32), host_height: f32) -> (f32, f32) {
+        if self.y.abs() >= (size.1 + host_height) / 2. {
+            return (0., 0.);
+        }
+        match (self.side, self.edge) {
+            (0., 1.) => ((size.0 - self.x).max(0.), 0.),
+            (1., 0.) => (0., (size.0 + self.x).max(0.)),
+            _ => (0., 0.),
+        }
+    }
+}
+
 /// What the listener chose for one widget.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -293,6 +394,11 @@ pub struct Placement {
     /// Where it floats, or `None` to stand in its stock place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spot: Option<Spot>,
+    /// What it moves along with while it floats.
+    pub hold: Hold,
+    /// Where it stands from the element it is attached to. `spot` holds while there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tie: Option<Tie>,
     /// An explicit width in logical pixels, for widgets that can be resized.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub w: Option<f32>,
@@ -316,6 +422,8 @@ impl Default for Placement {
         Self {
             visible: true,
             spot: None,
+            hold: Hold::New,
+            tie: None,
             w: None,
             h: None,
             scale: 1.,
@@ -553,6 +661,32 @@ mod tests {
         let (x, _) = spot.origin((100., 30.), (1600., 800.));
         // 20 px from the edge in 1200 becomes 20 * 1600 / 1200 from it.
         assert!((1600. - (x + 100.) - 26.67).abs() < 0.1);
+    }
+
+    #[test]
+    fn an_attached_widget_keeps_its_gap_when_the_host_moves_and_narrows() {
+        let canvas = (1600., 900.);
+        let host = Rect::new(400., 820., 800., 60.);
+        for (rect, moved) in [
+            (Rect::new(1212., 830., 100., 40.), 1012.),
+            (Rect::new(288., 830., 100., 40.), 88.),
+            (Rect::new(750., 770., 100., 40.), 550.),
+        ] {
+            assert!(Tie::near(rect, host));
+            let tie = Tie::new(Host::Player, rect, host);
+            let (x, y) = tie.spot(host, canvas).origin((rect.w, rect.h), canvas);
+            assert!((x - rect.x).abs() < 0.01 && (y - rect.y).abs() < 0.01);
+            let narrow = Rect::new(200., 820., 800., 60.);
+            let (x, _) = tie.spot(narrow, canvas).origin((rect.w, rect.h), canvas);
+            assert!((x - moved).abs() < 0.01, "{x} {moved}");
+        }
+        let tie = Tie::new(Host::Player, Rect::new(1212., 830., 100., 40.), host);
+        assert_eq!(tie.beside((100., 40.), 60.), (0., 112.));
+        let (x, _) = tie
+            .spot(Rect::new(300., 820., 500., 60.), canvas)
+            .origin((100., 40.), canvas);
+        assert!((x - 812.).abs() < 0.01);
+        assert!(!Tie::near(Rect::new(1400., 100., 100., 40.), host));
     }
 
     #[test]

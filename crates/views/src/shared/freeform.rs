@@ -27,6 +27,9 @@
 //! - [`commit`], [`undo`], [`redo`], [`select`], [`selected`], [`begin_shelf_drag`]: edits for
 //!   edit bars. Every change through [`commit`] can be undone.
 //!
+//! - [`set_hosts`]: where the elements stand that floating widgets attach to, so one let go beside
+//!   the player bar moves along with it.
+//!
 //! Coordinates are the window's: a scope's canvas is the whole window.
 
 use std::cell::RefCell;
@@ -41,7 +44,7 @@ use gpui::{
     svg,
 };
 use state::freeform::{History, Sides};
-use state::{EditMode, FreeLayout, FreePlacement, FreeRect, FreeSpot, Kasana, Outcome, Toast, Toasts};
+use state::{EditMode, FreeHold, FreeHost, FreeLayout, FreePlacement, FreeRect, FreeSpot, FreeTie, Kasana, Outcome, Toast, Toasts};
 use ui::ActiveTheme as _;
 
 /// How a widget can be resized once it floats.
@@ -211,6 +214,174 @@ impl Global for FreeEdit {}
 struct Measured(RefCell<HashMap<(&'static str, &'static str), Bounds<Pixels>>>);
 
 impl Global for Measured {}
+
+/// Where the elements stand that widgets of the main window attach to.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Hosts {
+    pub player: Option<FreeRect>,
+    pub dock: Option<FreeRect>,
+}
+
+impl Global for Hosts {}
+
+impl Hosts {
+    fn get(&self, host: FreeHost) -> Option<FreeRect> {
+        match host {
+            FreeHost::Player => self.player,
+            FreeHost::Dock => self.dock,
+        }
+    }
+}
+
+/// Whether `id` can move along with `host`. The title bar's widgets keep to the window, since
+/// another view draws them, and the player bar and the dock never hold themselves.
+pub(crate) fn attaches(id: &str, host: FreeHost) -> bool {
+    match id {
+        main::PLAYER | main::TITLE_START | main::TITLE_CENTER | main::TITLE_END => false,
+        main::DOCK => host == FreeHost::Player,
+        _ => true,
+    }
+}
+
+/// Publishes where the hosts stand this frame, before anything attached to them is drawn.
+/// Answers whether they moved.
+pub(crate) fn set_hosts(hosts: Hosts, cx: &mut App) -> bool {
+    if cx.try_global::<Hosts>() == Some(&hosts) {
+        return false;
+    }
+    cx.set_global(hosts);
+    true
+}
+
+/// How `id`, drawn at `rect`, is attached under the choice `hold`.
+fn tie(id: &str, hold: FreeHold, rect: FreeRect, hosts: &Hosts) -> Option<FreeTie> {
+    let to = |host: FreeHost, far: bool| {
+        let stood = hosts.get(host).filter(|_| attaches(id, host))?;
+        (far || FreeTie::near(rect, stood)).then(|| FreeTie::new(host, rect, stood))
+    };
+    match hold {
+        FreeHold::New | FreeHold::Auto => {
+            to(FreeHost::Player, false).or_else(|| to(FreeHost::Dock, false))
+        }
+        FreeHold::Player => to(FreeHost::Player, true),
+        FreeHold::Dock => to(FreeHost::Dock, true),
+        FreeHold::Free => None,
+    }
+}
+
+/// `placement` of `id`, attached anew where it was let go at `rect`.
+fn attached(
+    scope: &str,
+    id: &str,
+    mut placement: FreePlacement,
+    rect: FreeRect,
+    cx: &App,
+) -> FreePlacement {
+    if scope == main::SCOPE {
+        if placement.hold == FreeHold::New {
+            placement.hold = FreeHold::Auto;
+        }
+        let hosts = cx.try_global::<Hosts>().copied().unwrap_or_default();
+        placement.tie = tie(id, placement.hold, rect, &hosts);
+    }
+    placement
+}
+
+/// Where `id` stands: beside the element it is attached to while that one shows, or else where
+/// it was put on the window.
+fn stands(placement: &FreePlacement, canvas: (f32, f32), cx: &App) -> Option<FreeSpot> {
+    let spot = placement.spot?;
+    let tied = placement.tie.and_then(|tie| {
+        let host = cx.try_global::<Hosts>()?.get(tie.to)?;
+        Some(tie.spot(host, canvas))
+    });
+    Some(tied.unwrap_or(spot))
+}
+
+/// What the selected widget moves along with, for the edit bar.
+pub(crate) fn set_hold(
+    scope: &'static str,
+    id: &'static str,
+    hold: FreeHold,
+    window: &Window,
+    cx: &mut App,
+) {
+    let Some(bounds) = measured(scope, id, cx) else {
+        return;
+    };
+    let mut next = placement(scope, id, cx);
+    next.hold = hold;
+    let rect = rect(bounds);
+    // Let go of its host, the widget stays where it is seen.
+    next.spot = Some(FreeSpot::from_rect(rect, canvas_size(window)));
+    let next = attached(scope, id, next, rect, cx);
+    commit(scope, cx, |layout| layout.set(id, next));
+}
+
+/// Attaches the widgets floated before that was possible to what they were put beside. `home` is
+/// where the hosts stand with the right panel closed, as they did when most were placed.
+pub(crate) fn adopt(home: Hosts, now: Hosts, window: &Window, cx: &mut App) {
+    let canvas = canvas_size(window);
+    let mut found = Vec::new();
+    for spec in main::WIDGETS {
+        let held = placement(main::SCOPE, spec.id, cx);
+        let Some(spot) = held.spot.filter(|_| held.hold == FreeHold::New && held.visible) else {
+            continue;
+        };
+        let Some(bounds) = measured(main::SCOPE, spec.id, cx) else {
+            continue;
+        };
+        let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (x, y) = spot.origin(size, canvas);
+        let rect = FreeRect::new(x, y, size.0, size.1).kept_in(canvas);
+        let tied = tie(spec.id, FreeHold::Auto, rect, &home)
+            .or_else(|| tie(spec.id, FreeHold::Auto, rect, &now));
+        found.push((spec.id, tied));
+    }
+    if found.is_empty() || EditMode::is_on(cx) {
+        return;
+    }
+    cx.defer(move |cx| {
+        let settings = Kasana::global(cx).settings.clone();
+        settings.update(cx, |settings, cx| {
+            settings.edit_freeform(
+                main::SCOPE,
+                |layout| {
+                    for (id, tied) in found {
+                        layout.update(id, |placement| {
+                            placement.hold = FreeHold::Auto;
+                            placement.tie = tied;
+                        });
+                    }
+                },
+                cx,
+            )
+        });
+    });
+}
+
+/// The room the widgets attached beside the player bar take, left and right of it.
+pub(crate) fn beside_player(height: Pixels, cx: &App) -> (Pixels, Pixels) {
+    let mut room = (0f32, 0f32);
+    for spec in main::WIDGETS {
+        let held = placement(main::SCOPE, spec.id, cx);
+        if let Some(tie) = held.tie.filter(|tie| tie.to == FreeHost::Player)
+            && held.visible
+            && held.floats()
+            && let Some(bounds) = measured(main::SCOPE, spec.id, cx)
+        {
+            let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let (left, right) = tie.beside(size, f32::from(height));
+            room = (room.0.max(left), room.1.max(right));
+        }
+    }
+    (px(room.0), px(room.1))
+}
+
+/// Where the widget `id` of the main window was last drawn, for a host that is itself a widget.
+pub(crate) fn drawn(id: &'static str, cx: &App) -> Option<FreeRect> {
+    measured(main::SCOPE, id, cx).map(rect)
+}
 
 /// Sets up the editor once.
 pub(crate) fn install(cx: &mut App) {
@@ -560,9 +731,12 @@ pub(crate) fn float(
     cx: &App,
 ) -> Option<AnyElement> {
     let placement = placement(scope, spec.id, cx);
-    let spot = placement.spot.filter(|_| placement.visible)?;
+    if !placement.visible {
+        return None;
+    }
     let theme = *cx.theme();
     let canvas = canvas_size(window);
+    let spot = stands(&placement, canvas, cx)?;
     let (fx, fy) = spot.anchor.factors();
     let (mut dx, mut dy) = spot.offset(canvas);
     // Keep it inside the window as last measured, so a narrowed window never loses it.
@@ -722,6 +896,7 @@ fn drag_to(position: Point<Pixels>, free: bool, window: &Window, cx: &mut App) {
     let mut guides = (Vec::new(), Vec::new());
     let mut placement = drag.base;
     placement.visible = true;
+    placement.tie = None;
     let mut live = None;
     match drag.kind {
         Kind::Move => {
@@ -816,6 +991,7 @@ fn finish(cx: &mut App) {
         return;
     };
     let preview = edit(cx).and_then(|edit| edit.preview);
+    let live = edit(cx).and_then(|edit| edit.live);
     {
         let edit = cx.global_mut::<FreeEdit>();
         edit.drag = None;
@@ -825,6 +1001,10 @@ fn finish(cx: &mut App) {
     match (drag.moved, preview) {
         (true, Some((_, _, placement))) => {
             let newly = !drag.base.floats() || !drag.base.visible;
+            let placement = match live {
+                Some((_, _, rect)) => attached(drag.scope, id, placement, rect, cx),
+                None => placement,
+            };
             commit(drag.scope, cx, |layout| {
                 layout.set(id, placement);
                 if newly {
@@ -857,7 +1037,9 @@ fn nudge(dx: f32, dy: f32, window: &Window, cx: &mut App) -> bool {
     rect.x += dx;
     rect.y += dy;
     let rect = rect.kept_in(canvas);
-    let newly = !placement(scope, spec.id, cx).floats();
+    let held = placement(scope, spec.id, cx);
+    let newly = !held.floats();
+    let held = attached(scope, spec.id, held, rect, cx);
     commit(scope, cx, |layout| {
         layout.update(spec.id, |placement| {
             if newly && spec.resize != Resize::None && placement.w.is_none() {
@@ -865,6 +1047,8 @@ fn nudge(dx: f32, dy: f32, window: &Window, cx: &mut App) -> bool {
             }
             placement.visible = true;
             placement.spot = Some(FreeSpot::from_rect(rect, canvas));
+            placement.hold = held.hold;
+            placement.tie = held.tie;
         });
         if newly {
             layout.bring_front(spec.id);

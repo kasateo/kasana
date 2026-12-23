@@ -665,6 +665,31 @@ impl PlayerBar {
         (centre - width / 2. - clear, width + clear * 2.)
     }
 
+    /// Moves the island's `span` over, and narrows it when it has to, so that the widgets attached
+    /// beside it, `beside` wide on its left and right, stay on the `sheet` too. A sheet with no
+    /// room for them leaves it where it is.
+    pub(crate) fn make_room(
+        span: (Pixels, Pixels),
+        sheet: (Pixels, Pixels),
+        beside: (Pixels, Pixels),
+        window: &Window,
+        cx: &App,
+    ) -> (Pixels, Pixels) {
+        if beside == (Pixels::ZERO, Pixels::ZERO) {
+            return span;
+        }
+        let clear = Self::clear(cx);
+        // a span counts the clear space on either side of the pill, which the widgets stand in
+        let start = sheet.0 + (beside.0 - clear).max(Pixels::ZERO);
+        let end = sheet.0 + sheet.1 - (beside.1 - clear).max(Pixels::ZERO);
+        let least = Self::island_least(Self::layout(cx), window, cx) + clear * 2.;
+        if end - start < least {
+            return span;
+        }
+        let width = span.1.min(end - start);
+        (span.0.max(start).min(end - width), width)
+    }
+
     /// Whether the bar floats over the page as an island: the settings ask for one at this
     /// width, the layout lays out in one row here and the window has room for its pill. The
     /// workspace then stands it over the page's sheet where [`island_span`](Self::island_span)
