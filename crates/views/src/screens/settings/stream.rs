@@ -22,7 +22,7 @@ const SWATCH: Pixels = px(22.);
 const MINIATURE: Pixels = px(92.);
 /// The miniature's ground, its words and its letters, alike on every theme since the page looks
 /// alike on all of them.
-const GROUND: u32 = 0x12_13_16;
+const GROUND: u32 = 0x0012_1316;
 const LETTERS: u32 = 0xf4_f4_f5;
 const FAINT: f32 = 0.42;
 /// How thick a line of words draws in a miniature.

@@ -44,6 +44,9 @@ pub(crate) struct Workspace {
     sidebar_right: Entity<SidebarRight>,
     notice: Entity<AppNotice>,
     card: Entity<FloatingCard>,
+    /// The highlight that runs between the dock's buttons, and one for each of its groups the
+    /// layout editor stood on a card of its own.
+    pours: DockPours,
     swipe_cue: Entity<SwipeCue>,
     content: AnyView,
     /// A screen's own header, floated over the top of the page and outside its transition.
@@ -65,6 +68,14 @@ pub(crate) struct Workspace {
     /// Where the island stood when the pointer left it, and how far it has glided on from there
     /// to where it belongs, 0 to 1.
     island_glide: Option<((Pixels, Pixels), Sprung)>,
+}
+
+/// The highlights of the dock, one per card its buttons stand on.
+#[derive(Default)]
+struct DockPours {
+    pill: ui::Pour,
+    main: ui::Pour,
+    library: ui::Pour,
 }
 
 /// How far a sidebar beside the page has slid out. It springs when the listener opens or closes
@@ -103,7 +114,7 @@ impl Workspace {
     ) -> Self {
         freeform::install(cx);
         let sidebar = cx.new(SidebarLeft::new);
-        let card = cx.new(|cx| FloatingCard::new(playback.clone(), cx));
+        let card = cx.new(|cx| FloatingCard::new(playback.clone(), queue.clone(), cx));
         let sidebar_right = cx.new(|cx| SidebarRight::new(queue.clone(), playback.clone(), cx));
         let player_bar = cx.new(|cx| PlayerBar::new(playback.clone(), queue, cx));
         // The island holds still under the pointer and moves on once it leaves.
@@ -127,6 +138,7 @@ impl Workspace {
             sidebar_right,
             notice: cx.new(AppNotice::new),
             card,
+            pours: DockPours::default(),
             swipe_cue: cx.new(SwipeCue::new),
             content,
             header: None,
@@ -429,7 +441,7 @@ impl Render for Workspace {
             // The bar draws the widgets floated out of it, and is cached otherwise.
             self.player_bar.update(cx, |_, cx| cx.notify());
         }
-        let (dock, dock_floats) = dock(window, cx);
+        let (dock, dock_floats) = dock(&self.pours, window, cx);
         let dock_room = match dock.is_some() {
             true => DOCK_ROOM,
             false => Pixels::ZERO,
@@ -807,25 +819,35 @@ impl Render for Workspace {
 ///
 /// Answers the pill in its place, if it stands there, and whatever the layout editor floated
 /// elsewhere: the whole pill or either of its groups on a card of its own.
-fn dock(window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Vec<gpui::AnyElement>) {
+fn dock(pours: &DockPours, window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Vec<gpui::AnyElement>) {
     let theme = *cx.theme();
     crate::chrome::panels::animate(window, cx);
     let mut floats: Vec<gpui::AnyElement> = Vec::new();
     let mut groups: Vec<gpui::AnyElement> = Vec::new();
-    for (slot, id) in [
-        (Slot::Sidebar, main::DOCK_MAIN),
-        (Slot::Library, main::DOCK_LIBRARY),
+    let drop = theme.sidebar_accent;
+    pours.pill.begin();
+    for (slot, id, own) in [
+        (Slot::Sidebar, main::DOCK_MAIN, &pours.main),
+        (Slot::Library, main::DOCK_LIBRARY, &pours.library),
     ] {
         let native = freeform::native(main::SCOPE, id, cx);
         if !native && !freeform::floats(main::SCOPE, id, cx) {
             continue;
         }
-        let Some(group) = dock_group(slot, window, cx) else {
+        let pour = match native {
+            true => &pours.pill,
+            false => {
+                own.begin();
+                own
+            }
+        };
+        let Some(group) = dock_group(slot, pour, window, cx) else {
             continue;
         };
         match native {
             true => groups.push(freeform::mark(main::SCOPE, id, group, false, cx)),
             false => {
+                let group = div().relative().child(own.drop_of(drop)).child(group);
                 if let Some(spec) = main::WIDGETS.iter().find(|spec| spec.id == id) {
                     floats.extend(freeform::float(main::SCOPE, spec, group, window, cx));
                 }
@@ -868,6 +890,7 @@ fn dock(window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Vec<gpui::AnyEl
         .border_1()
         .border_color(theme.border)
         .shadow_md()
+        .child(pours.pill.drop_of(drop))
         .children(parts);
     if freeform::native(main::SCOPE, main::DOCK, cx) {
         let pill = pill.child(freeform::recorder(main::SCOPE, main::DOCK));
@@ -880,7 +903,12 @@ fn dock(window: &Window, cx: &App) -> (Option<gpui::AnyElement>, Vec<gpui::AnyEl
 }
 
 /// One of the dock's groups: its slot's buttons, or its tiles while the bars are arranged.
-fn dock_group(slot: Slot, window: &Window, cx: &App) -> Option<gpui::AnyElement> {
+fn dock_group(
+    slot: Slot,
+    pour: &ui::Pour,
+    window: &Window,
+    cx: &App,
+) -> Option<gpui::AnyElement> {
     if crate::chrome::panels::tiled(cx) {
         let tiles = crate::chrome::panels::tiles(slot, state::Variant::Compact, window, cx);
         let base = div().id(gpui::SharedString::from(format!("dock-{}", slot.id())));
@@ -893,8 +921,14 @@ fn dock_group(slot: Slot, window: &Window, cx: &App) -> Option<gpui::AnyElement>
     let drawn = crate::chrome::panels::items(slot, cx)
         .into_iter()
         .map(|item| {
-            let control =
-                crate::chrome::panels::control(item, slot, state::Variant::Compact, window, cx);
+            let control = crate::chrome::panels::poured_control(
+                item,
+                slot,
+                state::Variant::Compact,
+                pour,
+                window,
+                cx,
+            );
             (item, control)
         })
         .collect();

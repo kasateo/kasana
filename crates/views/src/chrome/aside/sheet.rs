@@ -21,7 +21,7 @@ use state::{
     Kasana,
 };
 use ui::{
-    ActiveTheme as _, Button, Label, Motion, Scrollbar, Scroller, Springs, Text, ease_out_cubic,
+    Button, Label, Motion, Scrollbar, Scroller, Springs, Text, ease_out_cubic,
     mix, snapped,
 };
 
@@ -784,7 +784,7 @@ impl LyricsSheet {
     }
 
     fn verses(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.theme();
+        let theme = self.panel.theme(cx);
         let playback = self.playback.read(cx);
         let (position, singing) = match playback.steered(cx) {
             Some(remote) => (remote.state.live_position(), remote.state.playing),
@@ -823,9 +823,10 @@ impl LyricsSheet {
         let romanization_scripts = settings
             .romanized_lyrics()
             .then(|| settings.romanization_scripts());
-        let scale = match self.panel.titled {
-            true => settings.panel_lyrics_scale(),
-            false => {
+        let scale = match (self.panel.titled, self.panel.inset) {
+            (_, Some(inset)) => inset.scale,
+            (true, None) => settings.panel_lyrics_scale(),
+            (false, None) => {
                 settings.fullscreen_lyrics_scale() * lyrics_frame_scale(window.viewport_size())
             }
         };
@@ -1549,7 +1550,7 @@ impl LyricsSheet {
         let Some(plan) = self.body.clone() else {
             return gpui::Empty.into_any_element();
         };
-        let theme = *cx.theme();
+        let theme = self.panel.theme(cx);
         let sheet = cx.entity().downgrade();
         let look = plan.scroller;
         let verse_pad = look.verse * VERSE_SIDE_PADDING;

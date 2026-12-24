@@ -80,6 +80,8 @@ pub(crate) struct Landed;
 struct Sampled {
     cover: Option<String>,
     palette: CoverPalette,
+    /// How far the field rounds its corners, for a frame that does not.
+    corner: Pixels,
     _task: Option<Task<()>>,
 }
 
@@ -148,6 +150,13 @@ impl Ambient {
             })
             .ok();
         }));
+    }
+
+    /// Rounds the corners of a framed field by `corner`.
+    pub(crate) fn round(&mut self, corner: Pixels) {
+        if let Some(sampled) = self.framed.as_mut() {
+            sampled.corner = corner;
+        }
     }
 
     /// The theme this field is painted from: the app's own behind the window, and in a frame
@@ -348,7 +357,7 @@ impl Render for Ambient {
             false => 1.,
         };
         // The field reaches into the corners the chrome rounds, so it takes that radius itself.
-        // A framed field leaves its corners to the frame.
+        // A framed field rounds them only as far as its frame asked.
         let radius = match self.framed {
             None => window_radius(window, cx),
             Some(_) => None,
@@ -367,9 +376,9 @@ impl Render for Ambient {
             .absolute()
             .inset_0()
             .opacity(clarity)
-            .map(|this| match self.framed {
+            .map(|this| match &self.framed {
                 // A preview is small enough to draw at full size.
-                Some(_) => this.child(waves),
+                Some(sampled) => this.child(waves.corner_radius(sampled.corner)),
                 None => {
                     let viewport = window.viewport_size();
                     let scale = window.scale_factor();

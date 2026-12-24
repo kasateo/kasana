@@ -172,6 +172,7 @@ impl Render for NowPlayingPreview {
         let settings = Kasana::global(cx).settings.read(cx);
         let ambient = settings.ambient();
         let style = settings.visualizer_style();
+        let tuning = settings.visualizer_tuning(style);
 
         let field = ambient.then(|| self.stage.ambient(cover.clone(), cx));
         // over the field the miniature wears what fullscreen would, not the theme around it
@@ -236,6 +237,7 @@ impl Render for NowPlayingPreview {
                     this.child(
                         Visualizer::new(levels, reach)
                             .style_kind(style)
+                            .tuning(tuning)
                             .tint(tint)
                             .behind(theme.background)
                             .absolute()

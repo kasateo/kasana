@@ -269,9 +269,9 @@ internal enum class VisualizerStyleOption(val id: String) {
     Both("both"),
     Line("line"),
     Mirror("mirror"),
-    Blocks("blocks"),
-    Dots("dots"),
-    Rays("rays");
+    Aurora("aurora"),
+    Silk("silk"),
+    Pulse("pulse");
 
     fun label(strings: EqStrings): String = when (this) {
         None -> strings.visualizerNone
@@ -280,9 +280,9 @@ internal enum class VisualizerStyleOption(val id: String) {
         Both -> strings.visualizerBoth
         Line -> strings.visualizerLine
         Mirror -> strings.visualizerMirror
-        Blocks -> strings.visualizerBlocks
-        Dots -> strings.visualizerDots
-        Rays -> strings.visualizerRays
+        Aurora -> strings.visualizerAurora
+        Silk -> strings.visualizerSilk
+        Pulse -> strings.visualizerPulse
     }
 
     companion object {

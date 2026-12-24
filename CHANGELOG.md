@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.2.7
+
+### Added
+
+- The track card can stay above every window, on any monitor.
+- Backgrounds, opacity, text size and playback buttons for the track card.
+- Settings of its own for every visualizer.
+- Aurora, Silk and Pulse visualizers, on the phone too.
+
+### Changed
+
+- The track card shows the full animated lyrics and your chosen visualizer.
+- Blocks, Dots and Rays visualizers are gone.
+
+### Fixed
+
+- The flowing highlight now runs between the dock's buttons.
+
 ## 0.2.6
 
 ### Added

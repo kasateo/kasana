@@ -2,7 +2,6 @@ package io.github.kasateo.kasana.ui
 
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.cos
 import kotlin.math.PI
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import io.github.kasateo.kasana.R
@@ -2424,55 +2423,139 @@ private fun NowPlayingModePill(
 }
 
 
-/** The styles built of flat shapes, the same four the desktop draws. */
+/** Every band eased into its neighbours, so a curve through them rolls rather than spikes. */
+private fun softened(bands: FloatArray): FloatArray {
+    fun at(index: Int) = bands[index.coerceIn(0, bands.lastIndex)].coerceIn(0f, 1f)
+    return FloatArray(bands.size) { i ->
+        at(i) * 0.4f + (at(i - 1) + at(i + 1)) * 0.22f + (at(i - 2) + at(i + 2)) * 0.08f
+    }
+}
+
+/** The level at [along], from 0 at the lowest band to 1 at the highest. */
+private fun sampled(bands: FloatArray, along: Float): Float {
+    val place = along.coerceIn(0f, 1f) * bands.lastIndex
+    val below = place.toInt()
+    val above = (below + 1).coerceAtMost(bands.lastIndex)
+    return bands[below] + (bands[above] - bands[below]) * (place - below)
+}
+
+/** A smooth curve across the box through the heights [at] gives for 0 to 1 along it. */
+private fun DrawScope.curve(at: (Float) -> Float): Path {
+    val steps = 40
+    val points = List(steps + 1) { Offset(size.width * it / steps, at(it.toFloat() / steps)) }
+    return Path().apply {
+        moveTo(points[0].x, points[0].y)
+        for (i in 0 until steps) {
+            val before = points[max(0, i - 1)]
+            val from = points[i]
+            val to = points[i + 1]
+            val after = points[min(i + 2, steps)]
+            cubicTo(
+                from.x + (to.x - before.x) / 6f,
+                from.y + (to.y - before.y) / 6f,
+                to.x - (after.x - from.x) / 6f,
+                to.y - (after.y - from.y) / 6f,
+                to.x,
+                to.y,
+            )
+        }
+    }
+}
+
+/** The styles beside the bars and the wave, drawn as the desktop draws them. [drift] is in seconds. */
 private fun DrawScope.drawShapes(
     style: VisualizerStyleOption,
     left: FloatArray,
     right: FloatArray,
     color: Color,
+    drift: Float,
 ) {
-    val count = left.size
-    val gap = 3.dp.toPx()
-    val width = (size.width - gap * (count - 1)) / count
-    if (width <= 0f) return
-    val max = size.height * 0.9f
+    val turn = 2f * PI.toFloat()
     val floor = size.height
-    for (i in 0 until count) {
-        val level = max(left[i], right[i]).coerceIn(0f, 1f)
-        val x = (width + gap) * i
-        when (style) {
-            VisualizerStyleOption.Mirror -> {
-                val tall = max * level
+    val max = size.height * 0.9f
+    val middle = floor - max / 2f
+    val mixed = FloatArray(left.size) { max(left[it], right[it]).coerceIn(0f, 1f) }
+    when (style) {
+        VisualizerStyleOption.Mirror -> {
+            val gap = 3.dp.toPx()
+            val width = (size.width - gap * (mixed.size - 1)) / mixed.size
+            if (width <= 0f) return
+            for (i in mixed.indices) {
+                val tall = max * mixed[i]
                 if (tall > 1f) {
-                    drawRect(color.copy(alpha = 0.32f), Offset(x, floor - max / 2f - tall / 2f), Size(width, tall))
-                }
-            }
-            VisualizerStyleOption.Blocks -> {
-                val step = max / 14f
-                for (row in 0 until (level * 14f).roundToInt()) {
                     drawRect(
                         color.copy(alpha = 0.32f),
-                        Offset(x, floor - step * (row + 1) + gap),
-                        Size(width, (step - gap).coerceAtLeast(1f)),
+                        Offset((width + gap) * i, middle - tall / 2f),
+                        Size(width, tall),
                     )
                 }
             }
-            VisualizerStyleOption.Dots -> {
-                val dot = min(width, 9.dp.toPx())
-                val top = floor - (max - dot) * level - dot
-                drawRect(color.copy(alpha = 0.05f), Offset(x, top + dot), Size(width, floor - top - dot))
-                drawCircle(color.copy(alpha = 0.8f), dot / 2f, Offset(x + width / 2f, top + dot / 2f))
+        }
+        VisualizerStyleOption.Aurora -> {
+            val bands = softened(softened(mixed))
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+            for (order in 0 until 3) {
+                val pace = 0.32f + order * 0.13f
+                val path = curve { along ->
+                    // every curtain reads the bands from another place, wandering as it sways
+                    val sway = sin(along * turn * (0.8f + order * 0.35f) + drift * pace + order * 2.1f)
+                    val read = along * 0.75f + order * 0.1f + sway * 0.07f
+                    val folds = 0.78f + 0.22f * sin(along * turn * 2.3f - drift * pace * 1.7f + order)
+                    floor - max * (sampled(bands, read) * folds * 1.15f).coerceAtMost(1f)
+                }
+                path.lineTo(size.width, floor)
+                path.lineTo(0f, floor)
+                path.close()
+                val hue = (hsv[0] + 25f * (order - 1) + 360f) % 360f
+                val paint = Color.hsv(hue, hsv[1], hsv[2])
+                drawPath(
+                    path,
+                    Brush.verticalGradient(
+                        listOf(paint.copy(alpha = 0.03f), paint.copy(alpha = 0.42f)),
+                        startY = floor - max,
+                        endY = floor,
+                    ),
+                )
             }
-            else -> {
-                // a half turn of spokes, the lowest band lying to the left
-                val turn = PI.toFloat() * (1f + (i + 0.5f) / count)
-                val start = max * 0.25f
-                val reach = max * (0.25f + 0.75f * level)
-                drawLine(
-                    color.copy(alpha = 0.5f),
-                    Offset(size.width / 2f + start * cos(turn), floor + start * sin(turn)),
-                    Offset(size.width / 2f + reach * cos(turn), floor + reach * sin(turn)),
-                    strokeWidth = 4.dp.toPx(),
+        }
+        VisualizerStyleOption.Silk -> {
+            val sides = arrayOf(softened(left), softened(right))
+            val loud = mixed.average().toFloat()
+            val threads = 11
+            for (thread in 0 until threads) {
+                val lean = thread.toFloat() / (threads - 1) * 2f - 1f
+                val path = curve { along ->
+                    val out = abs(along * 2f - 1f)
+                    val level = sampled(sides[if (along > 0.5f) 1 else 0], out * 0.85f)
+                    // the threads meet at both ends and cross as they twist
+                    val taper = sin(along * PI.toFloat()).coerceAtLeast(0f)
+                    val twist = sin(along * turn * 1.5f + drift * 0.9f + lean * 0.9f)
+                    val rise = (lean * level * 0.95f + twist * loud * 0.35f) * taper
+                    middle - max / 2f * rise.coerceIn(-1f, 1f)
+                }
+                drawPath(
+                    path,
+                    color.copy(alpha = 0.22f + 0.5f * lean * lean),
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
+            }
+        }
+        else -> {
+            val sides = arrayOf(softened(left), softened(right))
+            val pitch = (size.width / 60f).coerceIn(7.dp.toPx(), 14.dp.toPx())
+            val wide = pitch * 0.55f
+            // an odd count, so one pill stands at the very centre
+            val reach = ((size.width / 2f - pitch) / pitch).toInt()
+            for (place in -reach..reach) {
+                val out = abs(place).toFloat() / max(reach, 1)
+                val level = sampled(sides[if (place > 0) 1 else 0], out * 0.9f)
+                val tall = wide + (max - wide) * level * (1f - out * out * out * 0.75f)
+                drawRoundRect(
+                    color = color.copy(alpha = (0.28f + 0.5f * level) * (1f - out * 0.45f)),
+                    topLeft = Offset(size.width / 2f + pitch * place - wide / 2f, middle - tall / 2f),
+                    size = Size(wide, tall),
+                    cornerRadius = CornerRadius(wide / 2f, wide / 2f),
                 )
             }
         }
@@ -2629,10 +2712,11 @@ private fun NowPlayingVisualizer(
             smoothRight[i] = rightBands[prevIdx] * 0.22f + rightBands[i] * 0.56f + rightBands[nextIdx] * 0.22f
         }
 
-        if (style == VisualizerStyleOption.Mirror || style == VisualizerStyleOption.Blocks ||
-            style == VisualizerStyleOption.Dots || style == VisualizerStyleOption.Rays
+        if (style == VisualizerStyleOption.Mirror || style == VisualizerStyleOption.Aurora ||
+            style == VisualizerStyleOption.Silk || style == VisualizerStyleOption.Pulse
         ) {
-            drawShapes(style, smoothLeft, smoothRight, waveColor)
+            val drift = (frameTick / 1_000_000L % 3_600_000L) / 1000f
+            drawShapes(style, smoothLeft, smoothRight, waveColor, drift)
             return@Canvas
         }
 

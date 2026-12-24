@@ -453,7 +453,9 @@ impl FullscreenView {
                 if presence <= 0. {
                     return editing.then(|| placeholder(w, h, t!("fs-edit-visualizer-idle"), cx));
                 }
-                let style = self.settings.read(cx).visualizer_style();
+                let settings = self.settings.read(cx);
+                let style = settings.visualizer_style();
+                let tuning = settings.visualizer_tuning(style);
                 let tint = match crate::shared::ambient::shown(cx) {
                     true => theme.tint.map(|tint| theme.primary_of(tint)),
                     false => None,
@@ -461,6 +463,7 @@ impl FullscreenView {
                 let look = SpectrumLook {
                     max: h,
                     style,
+                    tuning,
                     tint,
                     corner: None,
                 };

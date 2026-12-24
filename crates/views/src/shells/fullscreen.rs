@@ -2078,6 +2078,7 @@ impl Render for FullscreenView {
             let look = SpectrumLook {
                 max: visualizer_max,
                 style,
+                tuning: self.settings.read(cx).visualizer_tuning(style),
                 tint: visualizer_tint,
                 corner,
             };

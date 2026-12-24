@@ -11,7 +11,7 @@ use gpui::accesskit::Role;
 use gpui::{AnyElement, App, Context, Div, Entity, Pixels, Render, Window, canvas, div, px};
 use i18n::t;
 use state::{Playback, Queue, SideTab};
-use ui::{ActiveTheme as _, Label, snapped};
+use ui::{ActiveTheme as _, Label, Theme, snapped};
 
 use crate::chrome::Chrome;
 
@@ -59,6 +59,16 @@ struct PanelFrame {
     visible: bool,
     /// What the render could not measure, which the layout of its frame asks another frame for.
     remeasure: Rc<Remeasure>,
+    /// How the sheet looks on a card smaller than the fullscreen player.
+    inset: Option<Inset>,
+}
+
+/// The look of a lyrics sheet on the floating card: the theme of the card's own backdrop, and how
+/// large the verses are set beside fullscreen's.
+#[derive(Clone, Copy)]
+struct Inset {
+    theme: Theme,
+    scale: f32,
 }
 
 /// What a render of a panel found it could not measure yet, which the layout of the same frame
@@ -129,6 +139,17 @@ impl Aside {
     /// floating over its foot. The rows and verses keep their place.
     pub(crate) fn set_bar_clearance(&mut self, clearance: Pixels, cx: &mut Context<Self>) {
         self.reframe(cx, |frame, _| frame.set_bar_clearance(clearance));
+    }
+
+    /// Sets the lyrics for the floating card, in the colours of `theme` and `scale` times as large
+    /// as fullscreen sets them.
+    pub(crate) fn set_inset(&mut self, theme: &Theme, scale: f32, cx: &mut Context<Self>) {
+        self.reframe(cx, |frame, _| {
+            frame.set_inset(Inset {
+                theme: *theme,
+                scale,
+            })
+        });
     }
 
     /// Whether a track menu is open over the panel, which keeps the fullscreen chrome awake.
@@ -203,7 +224,30 @@ impl PanelFrame {
             corner: !titled,
             visible,
             remeasure: Rc::default(),
+            inset: None,
         }
+    }
+
+    /// Takes the look of the card the panel lies on, and answers whether the panel looks another
+    /// way for it.
+    fn set_inset(&mut self, inset: Inset) -> bool {
+        let look = |inset: &Inset| {
+            let theme = &inset.theme;
+            (
+                inset.scale,
+                theme.foreground,
+                theme.muted_foreground,
+                theme.tint,
+            )
+        };
+        let changed = self.inset.as_ref().map(look) != Some(look(&inset));
+        self.inset = Some(inset);
+        changed && self.visible
+    }
+
+    /// The theme the panel is drawn in, the app's own unless a card has one of its own.
+    fn theme(&self, cx: &App) -> Theme {
+        self.inset.map_or_else(|| *cx.theme(), |inset| inset.theme)
     }
 
     /// Says whether the panel is drawn anywhere, and answers true as it shows again, when it has

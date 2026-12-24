@@ -1,24 +1,36 @@
 use gpui::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use gpui::{
-    App, Background, Bounds, Div, Hsla, IntoElement, PathBuilder, Pixels, Point, RenderOnce,
-    ShaderInstance, SharedString, StyleRefinement, Window, canvas, div, linear_color_stop,
-    linear_gradient, point, px, relative,
+    App, Background, Bounds, Corners, Div, Hsla, IntoElement, PathBuilder, Pixels, Point,
+    RenderOnce, ShaderInstance, SharedString, StyleRefinement, Window, canvas, div,
+    linear_color_stop, linear_gradient, point, px, relative,
 };
 use i18n::t;
 
+use crate::motion::animates;
 use crate::shader::Effect;
 use crate::snapped;
 use crate::theme::{ActiveTheme as _, legible};
 
 const GAP: f32 = 3.;
-/// How many blocks a full level stacks to.
-const BLOCKS: usize = 14;
-/// How wide a dot is at most.
-const DOT: f32 = 9.;
-/// The share of the height the rays' empty hub takes.
-const RAY_HUB: f32 = 0.25;
+/// How many points a drifting curve is sampled at across the box.
+const SAMPLES: usize = 40;
+/// How many curtains the aurora hangs, how far the hue of each strays from the one before it, and
+/// how much its blur softens them.
+const CURTAINS: usize = 3;
+const STRAY: f32 = 0.07;
+const CURTAIN_BLUR: f32 = 16.;
+/// How many threads the silk is woven of.
+const THREADS: usize = 11;
+/// About how many pills stand across the box, and the narrowest and widest one may take, its gap
+/// included.
+const PILLS: f32 = 60.;
+const PITCH: [f32; 2] = [7., 14.];
+/// The share of its pitch a pill fills.
+const PILL: f32 = 0.55;
 const OPACITY: f32 = 0.32;
 const STROKE: f32 = 2.;
 const CHANNELS: [f32; 2] = [0.62, 1.];
@@ -60,12 +72,12 @@ pub enum VisualizerStyle {
     Line,
     /// Bars growing up and down from the middle.
     Mirror,
-    /// Bars cut into stacked blocks, as a level meter.
-    Blocks,
-    /// One dot per band, riding its level, over a faint trail.
-    Dots,
-    /// Spokes fanning out from the middle of the floor.
-    Rays,
+    /// Soft curtains of light swaying over the floor.
+    Aurora,
+    /// Fine threads woven around the middle, opening with the music.
+    Silk,
+    /// Round pills around the middle, the lowest bands at the centre.
+    Pulse,
 }
 
 impl VisualizerStyle {
@@ -75,9 +87,9 @@ impl VisualizerStyle {
         Self::Wave,
         Self::Line,
         Self::Mirror,
-        Self::Blocks,
-        Self::Dots,
-        Self::Rays,
+        Self::Aurora,
+        Self::Silk,
+        Self::Pulse,
     ];
 
     pub fn shown(self) -> bool {
@@ -91,9 +103,9 @@ impl VisualizerStyle {
             Self::Wave => "wave",
             Self::Line => "line",
             Self::Mirror => "mirror",
-            Self::Blocks => "blocks",
-            Self::Dots => "dots",
-            Self::Rays => "rays",
+            Self::Aurora => "aurora",
+            Self::Silk => "silk",
+            Self::Pulse => "pulse",
         }
     }
 
@@ -103,10 +115,48 @@ impl VisualizerStyle {
             "bars" => Self::Bars,
             "line" => Self::Line,
             "mirror" => Self::Mirror,
-            "blocks" => Self::Blocks,
-            "dots" => Self::Dots,
-            "rays" => Self::Rays,
+            "aurora" => Self::Aurora,
+            "silk" => Self::Silk,
+            "pulse" => Self::Pulse,
             _ => Self::default(),
+        }
+    }
+
+    /// What of the style the listener can turn, in the order settings list it.
+    pub fn knobs(self) -> &'static [Knob] {
+        match self {
+            Self::None => &[],
+            Self::Bars | Self::Mirror => &[Knob::Height, Knob::Opacity, Knob::Gap, Knob::Rounding],
+            Self::Wave => &[
+                Knob::Height,
+                Knob::Opacity,
+                Knob::Thickness,
+                Knob::Glow,
+                Knob::Fill,
+            ],
+            Self::Line => &[Knob::Height, Knob::Opacity, Knob::Thickness, Knob::Glow],
+            Self::Aurora => &[
+                Knob::Height,
+                Knob::Opacity,
+                Knob::Speed,
+                Knob::Softness,
+                Knob::Spread,
+            ],
+            Self::Silk => &[
+                Knob::Height,
+                Knob::Opacity,
+                Knob::Thickness,
+                Knob::Count,
+                Knob::Speed,
+                Knob::Twist,
+            ],
+            Self::Pulse => &[
+                Knob::Height,
+                Knob::Opacity,
+                Knob::Count,
+                Knob::Width,
+                Knob::Fade,
+            ],
         }
     }
 
@@ -118,18 +168,143 @@ impl VisualizerStyle {
             Self::Wave => t!("settings-visualizer-style-wave"),
             Self::Line => t!("settings-visualizer-style-line"),
             Self::Mirror => t!("settings-visualizer-style-mirror"),
-            Self::Blocks => t!("settings-visualizer-style-blocks"),
-            Self::Dots => t!("settings-visualizer-style-dots"),
-            Self::Rays => t!("settings-visualizer-style-rays"),
+            Self::Aurora => t!("settings-visualizer-style-aurora"),
+            Self::Silk => t!("settings-visualizer-style-silk"),
+            Self::Pulse => t!("settings-visualizer-style-pulse"),
+        }
+    }
+}
+
+/// Something about a style the listener can turn, as a percent of how the style is drawn on its
+/// own. What a rounded corner or the like starts from is `Knob::usual`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Knob {
+    Height,
+    Opacity,
+    Gap,
+    Rounding,
+    Thickness,
+    Glow,
+    Fill,
+    Speed,
+    Softness,
+    Spread,
+    Count,
+    Twist,
+    Width,
+    Fade,
+}
+
+impl Knob {
+    pub const ALL: [Self; 14] = [
+        Self::Height,
+        Self::Opacity,
+        Self::Gap,
+        Self::Rounding,
+        Self::Thickness,
+        Self::Glow,
+        Self::Fill,
+        Self::Speed,
+        Self::Softness,
+        Self::Spread,
+        Self::Count,
+        Self::Twist,
+        Self::Width,
+        Self::Fade,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Height => "height",
+            Self::Opacity => "opacity",
+            Self::Gap => "gap",
+            Self::Rounding => "rounding",
+            Self::Thickness => "thickness",
+            Self::Glow => "glow",
+            Self::Fill => "fill",
+            Self::Speed => "speed",
+            Self::Softness => "softness",
+            Self::Spread => "spread",
+            Self::Count => "count",
+            Self::Twist => "twist",
+            Self::Width => "width",
+            Self::Fade => "fade",
         }
     }
 
-    fn bars(self) -> bool {
-        self == Self::Bars
+    /// The localized name. Resolved at render, never stored.
+    pub fn label(self) -> SharedString {
+        match self {
+            Self::Height => t!("settings-visualizer-knob-height"),
+            Self::Opacity => t!("settings-visualizer-knob-opacity"),
+            Self::Gap => t!("settings-visualizer-knob-gap"),
+            Self::Rounding => t!("settings-visualizer-knob-rounding"),
+            Self::Thickness => t!("settings-visualizer-knob-thickness"),
+            Self::Glow => t!("settings-visualizer-knob-glow"),
+            Self::Fill => t!("settings-visualizer-knob-fill"),
+            Self::Speed => t!("settings-visualizer-knob-speed"),
+            Self::Softness => t!("settings-visualizer-knob-softness"),
+            Self::Spread => t!("settings-visualizer-knob-spread"),
+            Self::Count => t!("settings-visualizer-knob-count"),
+            Self::Twist => t!("settings-visualizer-knob-twist"),
+            Self::Width => t!("settings-visualizer-knob-width"),
+            Self::Fade => t!("settings-visualizer-knob-fade"),
+        }
     }
 
-    fn wave(self) -> bool {
-        self == Self::Wave
+    /// The least and the most it turns to, in percent.
+    pub fn range(self) -> (u16, u16) {
+        match self {
+            Self::Height => (40, 200),
+            Self::Opacity => (20, 300),
+            Self::Rounding => (0, 100),
+            Self::Thickness => (40, 300),
+            Self::Count => (40, 200),
+            Self::Width => (40, 160),
+            Self::Fade => (0, 200),
+            Self::Gap
+            | Self::Glow
+            | Self::Fill
+            | Self::Speed
+            | Self::Softness
+            | Self::Spread
+            | Self::Twist => (0, 300),
+        }
+    }
+
+    /// Where it stands until the listener turns it.
+    pub fn usual(self) -> u16 {
+        match self {
+            Self::Rounding => 0,
+            _ => 100,
+        }
+    }
+}
+
+/// How far every knob of one style is turned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tuning([u16; Knob::ALL.len()]);
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self(Knob::ALL.map(Knob::usual))
+    }
+}
+
+impl Tuning {
+    /// Turns `knob` to `percent`, kept within its range.
+    pub fn turn(&mut self, knob: Knob, percent: u16) {
+        let (least, most) = knob.range();
+        self.0[knob as usize] = percent.clamp(least, most);
+    }
+
+    pub fn percent(&self, knob: Knob) -> u16 {
+        self.0[knob as usize]
+    }
+
+    /// The share of its usual self `knob` is turned to, 1 for a knob left alone.
+    fn of(&self, knob: Knob) -> f32 {
+        f32::from(self.percent(knob)) / 100.
     }
 }
 
@@ -150,6 +325,50 @@ impl Levels {
         }
         bands
     }
+
+    /// Every band `by` times as tall, up to the full height.
+    fn scaled(self, by: f32) -> Self {
+        let scale = |bands: Vec<f32>| {
+            bands
+                .into_iter()
+                .map(|band| (band * by).clamp(0., 1.))
+                .collect()
+        };
+        Self {
+            left: scale(self.left),
+            right: scale(self.right),
+        }
+    }
+}
+
+/// How far the drifting styles have swayed, in seconds.
+fn drift() -> f32 {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_secs_f32()
+}
+
+/// Every band eased into its neighbours, so a curve through them rolls rather than spikes.
+fn softened(bands: &[f32]) -> Vec<f32> {
+    let last = bands.len().saturating_sub(1);
+    let at = |index: isize| bands[index.clamp(0, last as isize) as usize].clamp(0., 1.);
+    (0..bands.len() as isize)
+        .map(|index| {
+            at(index) * 0.4
+                + (at(index - 1) + at(index + 1)) * 0.22
+                + (at(index - 2) + at(index + 2)) * 0.08
+        })
+        .collect()
+}
+
+/// The level at `along`, from 0 at the lowest band to 1 at the highest, between the two nearest.
+fn sampled(bands: &[f32], along: f32) -> f32 {
+    let Some(last) = bands.len().checked_sub(1) else {
+        return 0.;
+    };
+    let place = along.clamp(0., 1.) * last as f32;
+    let below = place.floor() as usize;
+    let above = (below + 1).min(last);
+    bands[below] + (bands[above] - bands[below]) * place.fract()
 }
 
 #[derive(IntoElement)]
@@ -161,6 +380,7 @@ pub struct Visualizer {
     tint: Option<Hsla>,
     behind: Option<Hsla>,
     corner: Option<Pixels>,
+    tuning: Tuning,
 }
 
 impl Visualizer {
@@ -174,6 +394,7 @@ impl Visualizer {
             tint: None,
             behind: None,
             corner: None,
+            tuning: Tuning::default(),
         }
     }
 
@@ -187,6 +408,12 @@ impl Visualizer {
 
     pub fn style_kind(mut self, style: VisualizerStyle) -> Self {
         self.style = style;
+        self
+    }
+
+    /// How the listener turned the knobs of the style.
+    pub fn tuning(mut self, tuning: Tuning) -> Self {
+        self.tuning = tuning;
         self
     }
 
@@ -219,6 +446,7 @@ impl RenderOnce for Visualizer {
             tint,
             behind,
             corner,
+            tuning,
         } = self;
         let corner = corner.filter(|radius| *radius > Pixels::ZERO);
         let theme = *cx.theme();
@@ -228,132 +456,69 @@ impl RenderOnce for Visualizer {
             behind.unwrap_or(theme.background),
         );
 
-        let mut visualizer = base
-            .h(max)
-            .relative()
-            .when(style.bars(), |this| {
-                this.child(bars(levels.clone(), max, color.opacity(OPACITY), corner))
-            })
-            .when(style.wave(), |this| {
-                this.child(glow(levels.clone(), color, corner)).child(line(
-                    levels.clone(),
-                    color,
-                    corner,
-                ))
-            })
-            .when(style == VisualizerStyle::Line, |this| {
-                this.child(glow(levels.clone(), color, corner))
-                    .child(thin_line(levels.clone(), color, corner))
-            });
-        if matches!(
-            style,
-            VisualizerStyle::Mirror
-                | VisualizerStyle::Blocks
-                | VisualizerStyle::Dots
-                | VisualizerStyle::Rays
-        ) {
-            visualizer = visualizer.child(shapes(style, levels, max, color, corner));
-        }
+        // The drift stands still for a listener who turned motion down.
+        let drift = match animates(cx) {
+            true => drift(),
+            false => 0.,
+        };
+        let levels = levels.scaled(tuning.of(Knob::Height));
+        let faded = |opacity: f32| {
+            let opacity = opacity * tuning.of(Knob::Opacity);
+            color.opacity(opacity.min(1.))
+        };
+        let base = base.h(max).relative();
+        let mut visualizer = match style {
+            VisualizerStyle::None => base,
+            VisualizerStyle::Bars => base.child(bars(levels, max, faded(OPACITY), corner, tuning)),
+            VisualizerStyle::Mirror => {
+                base.child(mirror(levels, max, faded(OPACITY), corner, tuning))
+            }
+            VisualizerStyle::Wave | VisualizerStyle::Line => base
+                .when(tuning.percent(Knob::Glow) > 0, |this| {
+                    this.child(glow(levels.clone(), color, corner, tuning))
+                })
+                .child(line(levels, color, corner, style, tuning)),
+            VisualizerStyle::Aurora => base.child(aurora(levels, color, drift, corner, tuning)),
+            VisualizerStyle::Silk => base.child(silk(levels, color, drift, corner, tuning)),
+            VisualizerStyle::Pulse => base.child(pulse(levels, color, tuning)),
+        };
 
         visualizer.style().refine(&overrides);
         visualizer
     }
 }
 
-/// The styles built of flat shapes, one or a few per band. A shape reaching past a rounded corner
-/// is cut to it.
-fn shapes(
-    style: VisualizerStyle,
+/// Bars growing up and down from the middle.
+fn mirror(
     levels: Levels,
     max: Pixels,
     color: Hsla,
     corner: Option<Pixels>,
+    tuning: Tuning,
 ) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let levels = levels.mixed();
-            let count = levels.len() as f32;
-            let gap = px(GAP);
-            let width = (bounds.size.width - gap * (count - 1.)) / count;
-            if levels.is_empty() || width <= Pixels::ZERO {
-                return;
-            }
             let outline = corner.map(|radius| outline(bounds, radius));
-            let floor = bounds.origin.y + bounds.size.height;
-            let mut draw = |shape: Vec<Point<Pixels>>, color: Hsla| match &outline {
-                Some(outline) => polygon(&cut(shape, outline), color, window),
-                None => polygon(&shape, color, window),
-            };
-            let block = |left: Pixels, top: Pixels, bottom: Pixels| {
-                vec![
-                    point(left, top),
-                    point(left + width, top),
-                    point(left + width, bottom),
-                    point(left, bottom),
-                ]
-            };
-            let hub = point(bounds.origin.x + bounds.size.width / 2., floor);
-
-            for (index, level) in levels.into_iter().enumerate() {
-                let level = level.clamp(0., 1.);
-                let left = bounds.origin.x + (width + gap) * index as f32;
-                match style {
-                    VisualizerStyle::Mirror => {
-                        let half = max * level / 2.;
-                        if half > px(0.5) {
-                            let middle = floor - max / 2.;
-                            draw(
-                                block(left, middle - half, middle + half),
-                                color.opacity(OPACITY),
-                            );
-                        }
-                    }
-                    VisualizerStyle::Blocks => {
-                        let step = max / BLOCKS as f32;
-                        for row in 0..(level * BLOCKS as f32).round() as usize {
-                            let bottom = floor - step * row as f32;
-                            draw(
-                                block(left, bottom - step + gap, bottom),
-                                color.opacity(OPACITY),
-                            );
-                        }
-                    }
-                    VisualizerStyle::Dots => {
-                        let size = width.min(px(DOT));
-                        let top = floor - (max - size) * level - size;
-                        let middle = left + width / 2.;
-                        draw(block(left, top + size, floor), color.opacity(FILL_BASE));
-                        let dot = (0..ARC_STEPS)
-                            .map(|step| {
-                                let turn = step as f32 / ARC_STEPS as f32 * TAU;
-                                point(
-                                    middle + size / 2. * turn.cos(),
-                                    top + size / 2. + size / 2. * turn.sin(),
-                                )
-                            })
-                            .collect();
-                        draw(dot, color.opacity(OPACITY * 2.5));
-                    }
-                    _ => {
-                        // A half turn of spokes, the lowest band lying to the left.
-                        let turn = PI + PI * (index as f32 + 0.5) / count;
-                        let (along, across) = (turn.sin_cos().1, turn.sin_cos().0);
-                        let reach = max * (RAY_HUB + (1. - RAY_HUB) * level);
-                        let start = max * RAY_HUB;
-                        let half = px(STROKE);
-                        let at = |distance: Pixels, side: f32| {
-                            point(
-                                hub.x + distance * along - half * across * side,
-                                hub.y + distance * across + half * along * side,
-                            )
-                        };
-                        draw(
-                            vec![at(start, -1.), at(reach, -1.), at(reach, 1.), at(start, 1.)],
-                            color.opacity(OPACITY * 1.6),
-                        );
-                    }
+            let middle = bounds.origin.y + bounds.size.height - max / 2.;
+            let round = tuning.of(Knob::Rounding);
+            for (left, right, level) in columned(bounds, &levels.mixed(), tuning) {
+                let half = max * level / 2.;
+                if half <= px(0.5) {
+                    continue;
                 }
+                let bar =
+                    Bounds::from_corners(point(left, middle - half), point(right, middle + half));
+                let radius = (right - left).min(half * 2.) / 2. * round;
+                bar_in(
+                    bounds,
+                    bar,
+                    Corners::all(radius),
+                    color,
+                    corner,
+                    &outline,
+                    window,
+                );
             }
         },
     )
@@ -361,23 +526,184 @@ fn shapes(
     .inset_0()
 }
 
-/// The wave's line alone: its stroke without the body under it.
-fn thin_line(levels: Levels, color: Hsla, corner: Option<Pixels>) -> impl IntoElement {
+/// The left and right edge of every band's column across `bounds`, with its level.
+fn columned(bounds: Bounds<Pixels>, levels: &[f32], tuning: Tuning) -> Vec<(Pixels, Pixels, f32)> {
+    let pitch = bounds.size.width / levels.len().max(1) as f32;
+    // however wide the gap, a sliver of the bar is left
+    let gap = px(GAP * tuning.of(Knob::Gap)).min(pitch * 0.8);
+    let width = (bounds.size.width + gap) / levels.len().max(1) as f32 - gap;
+    if width <= Pixels::ZERO {
+        return Vec::new();
+    }
+    levels
+        .iter()
+        .enumerate()
+        .map(|(index, level)| {
+            let left = bounds.origin.x + (width + gap) * index as f32;
+            (left, left + width, level.clamp(0., 1.))
+        })
+        .collect()
+}
+
+/// Paints `bar`, cut to the window's rounded corner where it reaches one.
+fn bar_in(
+    bounds: Bounds<Pixels>,
+    bar: Bounds<Pixels>,
+    corners: Corners<Pixels>,
+    color: Hsla,
+    corner: Option<Pixels>,
+    outline: &Option<Vec<Point<Pixels>>>,
+    window: &mut Window,
+) {
+    let cornered = corner.is_some_and(|radius| {
+        (bar.left() < bounds.left() + radius || bar.right() > bounds.right() - radius)
+            && bar.bottom() > bounds.bottom() - radius
+    });
+    match (outline, cornered) {
+        (Some(outline), true) => {
+            let shape = vec![
+                bar.origin,
+                bar.top_right(),
+                bar.bottom_right(),
+                bar.bottom_left(),
+            ];
+            polygon(&cut(shape, outline), color, window);
+        }
+        _ => window.paint_quad(gpui::fill(bar, color).corner_radii(corners)),
+    }
+}
+
+/// Curtains of light standing on the floor, each swaying at its own pace and in a hue of its own
+/// beside the colour. Painted small and stretched like the glow, since nothing in them is sharp.
+fn aurora(levels: Levels, color: Hsla, drift: f32, corner: Option<Pixels>, tuning: Tuning) -> Div {
+    let softness = px(CURTAIN_BLUR * tuning.of(Knob::Softness));
+    clipped(corner).child(
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(relative(1. / GLOW_SHRINK))
+            .h(relative(1. / GLOW_SHRINK))
+            .when(softness > Pixels::ZERO, |this| {
+                this.blur(softness / GLOW_SHRINK)
+            })
+            .layer_scale(GLOW_SHRINK)
+            .layer_scale_origin(point(0., 0.))
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        curtains(bounds, &levels, color, drift, tuning, window)
+                    },
+                )
+                .size_full(),
+            ),
+    )
+}
+
+/// A box over the whole visualizer that cuts a blur to its sides and to the `corner` of what it
+/// lies in.
+fn clipped(corner: Option<Pixels>) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .overflow_hidden()
+        .when_some(corner, |this, corner| this.rounded_b(corner).clip_corners())
+}
+
+fn curtains(
+    bounds: Bounds<Pixels>,
+    levels: &Levels,
+    color: Hsla,
+    drift: f32,
+    tuning: Tuning,
+    window: &mut Window,
+) {
+    if levels.left.len() < 2 || bounds.size.width <= px(0.) {
+        return;
+    }
+    let bands = softened(&softened(&levels.mixed()));
+    // they hang past the sides and the floor by as far as the blur reaches, so no edge fades out
+    let past = px(CURTAIN_BLUR * GLOW_REACH * tuning.of(Knob::Softness)) / GLOW_SHRINK;
+    let floor = bounds.origin.y + bounds.size.height;
+    let (left, wide) = (bounds.origin.x - past, bounds.size.width + past * 2.);
+    for curtain in 0..CURTAINS {
+        let order = curtain as f32;
+        let pace = (0.32 + order * 0.13) * tuning.of(Knob::Speed);
+        let points: Vec<_> = (0..=SAMPLES)
+            .map(|sample| {
+                let along = sample as f32 / SAMPLES as f32;
+                // every curtain reads the bands from another place, wandering as it sways
+                let sway = (along * TAU * (0.8 + order * 0.35) + drift * pace + order * 2.1).sin();
+                let read = (along * 0.75 + order * 0.1 + sway * 0.07).clamp(0., 1.);
+                let folds = 0.78 + 0.22 * (along * TAU * 2.3 - drift * pace * 1.7 + order).sin();
+                let tall = (sampled(&bands, read) * folds * 1.45).min(1.);
+                point(left + wide * along, floor - bounds.size.height * tall)
+            })
+            .collect();
+        let hue = (color.h + STRAY * tuning.of(Knob::Spread) * (order - 1.)).rem_euclid(1.);
+        let paint = Hsla { h: hue, ..color };
+        let weight = tuning.of(Knob::Opacity);
+        body(
+            &points,
+            floor + past,
+            linear_gradient(
+                180.,
+                linear_color_stop(paint.opacity((0.12 * weight).min(1.)), 0.),
+                linear_color_stop(paint.opacity((0.42 * weight).min(1.)), 1.),
+            ),
+            None,
+            window,
+        );
+    }
+}
+
+/// Threads woven around the middle: each lies a share of the way between the upper and the lower
+/// edge of the sound, the lowest bands opening them at the centre.
+fn silk(
+    levels: Levels,
+    color: Hsla,
+    drift: f32,
+    corner: Option<Pixels>,
+    tuning: Tuning,
+) -> impl IntoElement {
+    let threads = ((THREADS as f32 * tuning.of(Knob::Count)).round() as usize).max(2);
+    let drift = drift * 0.9 * tuning.of(Knob::Speed);
+    let turns = 1.5 * tuning.of(Knob::Twist);
+    let thick = px(STROKE * 0.7 * tuning.of(Knob::Thickness));
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let channels = [&levels.left, &levels.right];
-            if channels.iter().any(|bands| bands.len() < 2) || bounds.size.width <= px(0.) {
+            if levels.left.len() < 2 || levels.right.len() < 2 || bounds.size.width <= px(0.) {
                 return;
             }
-            let inset = px(STROKE / 2.);
             let outline = corner.map(|radius| outline(bounds, radius));
-            for (bands, weight) in channels.into_iter().zip(CHANNELS) {
-                let points = crests(bounds, bands, inset);
+            let sides = [softened(&levels.left), softened(&levels.right)];
+            let loud = sides[0].iter().sum::<f32>() / sides[0].len() as f32;
+            let half = bounds.size.height / 2. - px(STROKE);
+            let middle = bounds.origin.y + bounds.size.height / 2.;
+            for thread in 0..threads {
+                let lean = thread as f32 / (threads - 1) as f32 * 2. - 1.;
+                let points: Vec<_> = (0..=SAMPLES)
+                    .map(|sample| {
+                        let along = sample as f32 / SAMPLES as f32;
+                        let out = (along * 2. - 1.).abs();
+                        let level = sampled(&sides[usize::from(along > 0.5)], out * 0.85);
+                        // the threads meet at both ends and cross as they twist
+                        let taper = (along * PI).sin().max(0.).powf(0.7);
+                        let twist = (along * TAU * turns + drift + lean * 0.9).sin();
+                        let rise = lean * level * 0.95 + twist * loud * 0.35;
+                        point(
+                            bounds.origin.x + bounds.size.width * along,
+                            middle - half * (rise * taper).clamp(-1., 1.),
+                        )
+                    })
+                    .collect();
+                let weight = (0.22 + 0.5 * lean.abs().powi(2)) * tuning.of(Knob::Opacity);
                 stroke(
                     &points,
-                    px(STROKE),
-                    color.opacity(OPACITY * 2.2 * weight),
+                    thick,
+                    color.opacity(weight.min(1.)),
                     outline.as_deref(),
                     window,
                 );
@@ -388,47 +714,69 @@ fn thin_line(levels: Levels, color: Hsla, corner: Option<Pixels>) -> impl IntoEl
     .inset_0()
 }
 
-/// Paints the bars straight from their levels rather than laying out an element each, so the
-/// ones that reach a rounded corner can be cut to it.
-fn bars(levels: Levels, max: Pixels, color: Hsla, corner: Option<Pixels>) -> impl IntoElement {
+/// Round pills around the middle, tallest at the centre and resting as a row of dots.
+fn pulse(levels: Levels, color: Hsla, tuning: Tuning) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let levels = levels.mixed();
-            let count = levels.len() as f32;
-            let gap = px(GAP);
-            let width = (bounds.size.width - gap * (count - 1.)) / count;
-            if levels.is_empty() || width <= Pixels::ZERO {
+            if levels.left.is_empty() || levels.right.is_empty() || bounds.size.width <= px(0.) {
                 return;
             }
+            let sides = [softened(&levels.left), softened(&levels.right)];
+            let pitch = (bounds.size.width / PILLS).clamp(px(PITCH[0]), px(PITCH[1]))
+                / tuning.of(Knob::Count);
+            let wide = pitch * PILL * tuning.of(Knob::Width);
+            let fade = tuning.of(Knob::Fade);
+            // an odd count, so one pill stands at the very centre
+            let reach = ((bounds.size.width / 2. - pitch) / pitch).floor() as i32;
+            let center = bounds.center();
+            for place in -reach..=reach {
+                let out = place.unsigned_abs() as f32 / reach.max(1) as f32;
+                let level = sampled(&sides[usize::from(place > 0)], out * 0.9);
+                let taper = 1. - out.powi(3) * 0.75;
+                let tall = wide + (bounds.size.height - wide).max(px(0.)) * level * taper;
+                let left = center.x + pitch * place as f32 - wide / 2.;
+                let pill = Bounds::new(point(left, center.y - tall / 2.), gpui::size(wide, tall));
+                let ink =
+                    (0.28 + 0.5 * level) * (1. - out * 0.45 * fade) * tuning.of(Knob::Opacity);
+                let ink = color.opacity(ink.clamp(0., 1.));
+                window.paint_quad(gpui::fill(pill, ink).corner_radii(wide / 2.));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// Paints the bars straight from their levels rather than laying out an element each, so the
+/// ones that reach a rounded corner can be cut to it.
+fn bars(
+    levels: Levels,
+    max: Pixels,
+    color: Hsla,
+    corner: Option<Pixels>,
+    tuning: Tuning,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
             let outline = corner.map(|radius| outline(bounds, radius));
             let floor = bounds.origin.y + bounds.size.height;
-
-            for (index, level) in levels.into_iter().enumerate() {
-                let start = bounds.origin.x + (width + gap) * index as f32;
-                let left = snapped(start, window);
-                let right = snapped(start + width, window);
-                let top = snapped(floor - max * level.clamp(0., 1.), window);
+            let round = tuning.of(Knob::Rounding);
+            for (left, right, level) in columned(bounds, &levels.mixed(), tuning) {
+                let (left, right) = (snapped(left, window), snapped(right, window));
+                let top = snapped(floor - max * level, window);
                 if top >= floor {
                     continue;
                 }
                 let bar = Bounds::from_corners(point(left, top), point(right, floor));
-                let cornered = corner.is_some_and(|radius| {
-                    left < bounds.origin.x + radius
-                        || right > bounds.origin.x + bounds.size.width - radius
-                });
-                match (&outline, cornered) {
-                    (Some(outline), true) => {
-                        let shape = vec![
-                            point(left, top),
-                            point(right, top),
-                            point(right, floor),
-                            point(left, floor),
-                        ];
-                        polygon(&cut(shape, outline), color, window);
-                    }
-                    _ => window.paint_quad(gpui::fill(bar, color)),
-                }
+                let radius = ((right - left) / 2.).min(floor - top) * round;
+                let corners = Corners {
+                    top_left: radius,
+                    top_right: radius,
+                    ..Corners::default()
+                };
+                bar_in(bounds, bar, corners, color, corner, &outline, window);
             }
         },
     )
@@ -438,8 +786,8 @@ fn bars(levels: Levels, max: Pixels, color: Hsla, corner: Option<Pixels>) -> imp
 
 /// The blurred half of the wave, painted in a box `GLOW_SHRINK` times smaller across each side and
 /// stretched back over the visualizer, so the blur filters a fraction of the pixels.
-fn glow(levels: Levels, color: Hsla, corner: Option<Pixels>) -> Div {
-    div().absolute().inset_0().child(
+fn glow(levels: Levels, color: Hsla, corner: Option<Pixels>, tuning: Tuning) -> Div {
+    clipped(corner).child(
         div()
             .absolute()
             .top_0()
@@ -452,21 +800,33 @@ fn glow(levels: Levels, color: Hsla, corner: Option<Pixels>) -> Div {
             .child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, _| glow_line(bounds, &levels, color, corner, window),
+                    move |bounds, _, window, _| {
+                        glow_line(bounds, &levels, color, corner, tuning, window)
+                    },
                 )
                 .size_full(),
             ),
     )
 }
 
-fn line(levels: Levels, color: Hsla, corner: Option<Pixels>) -> impl IntoElement {
+fn line(
+    levels: Levels,
+    color: Hsla,
+    corner: Option<Pixels>,
+    style: VisualizerStyle,
+    mut tuning: Tuning,
+) -> impl IntoElement {
+    let bare = style == VisualizerStyle::Line;
+    if bare {
+        tuning.turn(Knob::Fill, 0);
+    }
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| wave(bounds, &levels, color, corner, window),
+        move |bounds, _, window, _| wave(bounds, &levels, color, corner, tuning, window),
     )
     .absolute()
     .inset_0()
-    .blur(px(LINE_BLUR))
+    .when(!bare, |this| this.blur(px(LINE_BLUR)))
 }
 
 /// Paints the wave's line and the body under it into `bounds`.
@@ -475,24 +835,36 @@ fn wave(
     levels: &Levels,
     color: Hsla,
     corner: Option<Pixels>,
+    tuning: Tuning,
     window: &mut Window,
 ) {
     let channels = [&levels.left, &levels.right];
     if channels.iter().any(|bands| bands.len() < 2) || bounds.size.width <= px(0.) {
         return;
     }
-    let width = STROKE;
+    let width = STROKE * tuning.of(Knob::Thickness);
+    let shown = tuning.of(Knob::Opacity);
+    let body = (shown * tuning.of(Knob::Fill)).min(1. / FILL);
     let inset = px(width / 2.);
     let floor = bounds.origin.y + bounds.size.height;
     let outline = corner.map(|radius| outline(bounds, radius));
 
     for (bands, weight) in channels.into_iter().zip(CHANNELS) {
         let points = crests(bounds, bands, inset);
-        fill(&points, floor, color, weight, outline.as_deref(), window);
+        if body > 0. {
+            fill(
+                &points,
+                floor,
+                color,
+                weight * body,
+                outline.as_deref(),
+                window,
+            );
+        }
         stroke(
             &points,
             px(width),
-            color.opacity(OPACITY * 2. * weight),
+            color.opacity((OPACITY * 2. * weight * shown).min(1.)),
             outline.as_deref(),
             window,
         );
@@ -507,19 +879,21 @@ fn glow_line(
     levels: &Levels,
     color: Hsla,
     corner: Option<Pixels>,
+    tuning: Tuning,
     window: &mut Window,
 ) {
     let channels = [&levels.left, &levels.right];
     if channels.iter().any(|bands| bands.len() < 2) || bounds.size.width <= px(0.) {
         return;
     }
-    let width = STROKE * GLOW_STROKE / GLOW_SHRINK;
+    let width = STROKE * GLOW_STROKE * tuning.of(Knob::Thickness) / GLOW_SHRINK;
+    let shown = tuning.of(Knob::Opacity) * tuning.of(Knob::Glow);
     let inset = px(width / 2.);
     let outline =
         corner.map(|radius| outline(bounds, (radius + px(GLOW * GLOW_REACH)) / GLOW_SHRINK));
     for (bands, weight) in channels.into_iter().zip(CHANNELS) {
         let points = crests(bounds, bands, inset);
-        let color = color.opacity(OPACITY * 2. * (weight * GLOW_OPACITY));
+        let color = color.opacity((OPACITY * 2. * (weight * GLOW_OPACITY) * shown).min(1.));
         match &outline {
             Some(outline) => stroke(&points, px(width), color, Some(outline), window),
             None => columns(&points, inset, color, window),
@@ -681,11 +1055,28 @@ fn stroke(
     }
 }
 
+/// Paints the body of the wave, fading towards the floor at `bottom`.
 fn fill(
     points: &[Point<Pixels>],
     bottom: Pixels,
     color: Hsla,
     weight: f32,
+    outline: Option<&[Point<Pixels>]>,
+    window: &mut Window,
+) {
+    let paint = linear_gradient(
+        180.,
+        linear_color_stop(color.opacity(FILL * weight), 0.),
+        linear_color_stop(color.opacity(FILL * FILL_BASE * weight), 1.),
+    );
+    body(points, bottom, paint, outline, window);
+}
+
+/// Paints everything between the spline through `points` and `bottom`.
+fn body(
+    points: &[Point<Pixels>],
+    bottom: Pixels,
+    paint: Background,
     outline: Option<&[Point<Pixels>]>,
     window: &mut Window,
 ) {
@@ -712,14 +1103,7 @@ fn fill(
         }
     }
     match builder.build() {
-        Ok(path) => window.paint_path(
-            path,
-            linear_gradient(
-                180.,
-                linear_color_stop(color.opacity(FILL * weight), 0.),
-                linear_color_stop(color.opacity(FILL * FILL_BASE * weight), 1.),
-            ),
-        ),
+        Ok(path) => window.paint_path(path, paint),
         Err(error) => log::warn!("visualizer: cannot build the wave body: {error}"),
     }
 }

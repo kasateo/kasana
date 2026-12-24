@@ -1256,7 +1256,7 @@ pub(crate) fn control(
     built(item, slot, variant, window, cx).map(IntoElement::into_any_element)
 }
 
-/// [`control`] for a sidebar row, whose lit fill `pour` draws.
+/// [`control`] for a button of the dock, whose lit fill `pour` draws.
 pub(crate) fn poured_control(
     item: Item,
     slot: Slot,
@@ -1265,7 +1265,14 @@ pub(crate) fn poured_control(
     window: &Window,
     cx: &App,
 ) -> Option<AnyElement> {
-    built(item, slot, variant, window, cx).map(|button| button.poured(pour).into_any_element())
+    let accent = cx.theme().sidebar_accent;
+    let button = built(item, slot, variant, window, cx)?;
+    // the drop draws the fill, so the button must not draw a selected one of its own over it
+    let button = match on(item, cx) {
+        Some(on) => button.selected(false).lit(on, accent).poured(pour),
+        None => button,
+    };
+    Some(button.into_any_element())
 }
 
 fn built(item: Item, slot: Slot, variant: Variant, window: &Window, cx: &App) -> Option<Button> {

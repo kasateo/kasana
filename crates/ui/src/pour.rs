@@ -17,17 +17,17 @@ const STRETCH: f32 = 0.42;
 /// How much the drop thins on each side while it is stretched.
 const THIN: Pixels = px(2.);
 
-/// The highlight behind the chosen row of a column. When another row is chosen it runs over to
-/// it like water: it stretches until it covers both, then lets go of the old one.
+/// The highlight behind the chosen button of a row or a column. When another one is chosen it runs
+/// over to it like water: it stretches until it covers both, then lets go of the old one.
 ///
 /// A view keeps one, calls [`Pour::begin`] each render, draws [`Pour::drop_of`] as the first
-/// child of a `relative` column and hands a clone to the buttons with `Button::poured`.
+/// child of a `relative` parent and hands a clone to the buttons with `Button::poured`.
 #[derive(Clone, Default)]
 pub struct Pour(Rc<RefCell<Flow>>);
 
 #[derive(Default)]
 struct Flow {
-    /// Where the chosen row drew this frame, in window coordinates.
+    /// Where the chosen button drew this frame, in window coordinates.
     chosen: Option<Bounds<Pixels>>,
     /// Where the drop rests or is heading, and where its run started, both within the column.
     to: Option<Bounds<Pixels>>,
@@ -36,7 +36,7 @@ struct Flow {
 }
 
 impl Pour {
-    /// Forgets the last frame's chosen row, so a column with none draws no drop.
+    /// Forgets the last frame's chosen button, so a column with none draws no drop.
     pub fn begin(&self) {
         self.0.borrow_mut().chosen = None;
     }
@@ -73,13 +73,16 @@ impl Pour {
 }
 
 impl Flow {
-    /// Where the drop draws now that the chosen row is at `next`, and whether it is still running.
+    /// Where the drop draws now that the chosen button is at `next`, and whether it is still running.
     fn step(&mut self, next: Bounds<Pixels>, moving: bool) -> (Bounds<Pixels>, bool) {
         let now = Instant::now();
         match self.to {
-            // Another row. A row that only changed width, as the sidebar is resized, is
-            // followed without a run.
-            Some(to) if (to.origin.y - next.origin.y).abs() > next.size.height / 2. => {
+            // Another button. One that only changed size or moved a little is followed without
+            // a run.
+            Some(to)
+                if (to.origin.y - next.origin.y).abs() > next.size.height / 2.
+                    || (to.origin.x - next.origin.x).abs() > next.size.width / 2. =>
+            {
                 self.from = self.drawn(now).0;
                 self.began = moving.then_some(now);
             }
@@ -99,7 +102,8 @@ impl Flow {
         let Some(began) = self.began else {
             return (to, false);
         };
-        let far = (f32::from((to.origin.y - self.from.origin.y).abs()) / FAR).min(1.);
+        let run = to.origin - self.from.origin;
+        let far = (f32::from(run.x.abs().max(run.y.abs())) / FAR).min(1.);
         let span = paced(SPAN + LONGER.mul_f32(far));
         let progress = now.duration_since(began).as_secs_f32() / span.as_secs_f32();
         if progress >= 1. {
@@ -109,14 +113,21 @@ impl Flow {
     }
 }
 
-/// The drop `progress` of the way from one row to another, through a shape covering both.
+/// The drop `progress` of the way from one button to another, through a shape covering both that
+/// is a little thinner across the way it runs.
 fn poured(from: Bounds<Pixels>, to: Bounds<Pixels>, progress: f32) -> Bounds<Pixels> {
-    let top = from.origin.y.min(to.origin.y);
-    let bottom = (from.origin.y + from.size.height).max(to.origin.y + to.size.height);
-    let middle = bounds(
-        point(to.origin.x + THIN, top),
-        size(to.size.width - THIN * 2., bottom - top),
-    );
+    let run = to.origin - from.origin;
+    let both = from.union(&to);
+    let middle = match run.x.abs() > run.y.abs() {
+        true => bounds(
+            both.origin + point(px(0.), THIN),
+            size(both.size.width, both.size.height - THIN * 2.),
+        ),
+        false => bounds(
+            both.origin + point(THIN, px(0.)),
+            size(both.size.width - THIN * 2., both.size.height),
+        ),
+    };
     match progress < STRETCH {
         true => between(from, middle, (progress / STRETCH).powi(2)),
         false => between(
@@ -155,5 +166,14 @@ mod tests {
         assert_eq!(middle.origin.y, px(0.));
         assert_eq!(middle.size.height, px(120.));
         assert_eq!(poured(row(0.), row(90.), 1.), row(90.));
+    }
+
+    #[test]
+    fn the_drop_runs_along_a_row_too() {
+        let button = |left: f32| bounds(point(px(left), px(0.)), size(px(40.), px(30.)));
+        let middle = poured(button(0.), button(120.), STRETCH);
+        assert_eq!(middle.origin.x, px(0.));
+        assert_eq!(middle.size.width, px(160.));
+        assert_eq!(middle.size.height, px(30.) - THIN * 2.);
     }
 }

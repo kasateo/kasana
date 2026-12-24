@@ -141,10 +141,10 @@ pub use search::{AlbumHit, ArtistHit, Hit, Kind, PlaylistHit, Search};
 pub use session::{Failure, ProviderInfo, Session, SessionEvent, SessionState, Source};
 pub use quick::{Quick, QuickDialog};
 pub use settings::{
-    AppSettings, ConnectName, DiscordBadge, DiscordName, FilterValue, FullscreenControlsAutohide,
+    AppSettings, CardBackdrop, ConnectName, DiscordBadge, DiscordName, FilterValue, FullscreenControlsAutohide,
     LYRICS_SOURCES, SEEK_STEPS, VOLUME_LIMITS, AppIcon, LyricsStyle, PageWidth, PlayerBarIsland, PlayerBarLayout, Reloaded, RomanizationScripts,
     SYSTEM_FONT, SideTab, StreamSettings, ThemeFamily, ThemeOffer, ThemeVariant, TrackCard, VisualizerScreens,
-    equalizer_profile_label, mini_player_placement, remember_mini_player, remember_window,
+    equalizer_profile_label, card_window_placement, mini_player_placement, remember_card_window, remember_mini_player, remember_window,
     window_placement,
 };
 pub use signal::{Change, Equalizing, FLOAT_BITS, Following, Signal, SignalPath};

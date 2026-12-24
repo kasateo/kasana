@@ -510,7 +510,7 @@ fn value_json(value: &Value) -> Json {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
 
@@ -539,6 +539,8 @@ mod tests {
         values.discord.presence = true;
         values.appearance.font_size = 15.5;
         values.visualizer.screens.set(None, false);
+        let turned = BTreeMap::from([("gap".to_owned(), 150)]);
+        values.visualizer.tuning.insert("bars".to_owned(), turned);
         values
             .keybinds
             .insert("play-pause".to_owned(), vec!["space".to_owned()]);
@@ -549,6 +551,11 @@ mod tests {
             text.contains("[visualizer.screens]\ncover = false"),
             "{text}"
         );
+        assert!(
+            text.contains("[visualizer.tuning]\nbars = { gap = 150 }"),
+            "{text}"
+        );
+        assert!(unknown(&text).is_empty(), "{text}");
         assert!(!text.contains("lyrics"), "{text}");
         let read = read(&text).expect("written settings read back");
         assert_eq!(json(&read).unwrap(), json(&values).unwrap());

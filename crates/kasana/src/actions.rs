@@ -28,7 +28,7 @@ impl Global for HidingToTray {}
 /// since the tray it was hidden from brings it back.
 #[cfg(target_os = "linux")]
 pub fn hide_to_tray(cx: &mut App) {
-    let Some(window) = cx.windows().first().copied() else {
+    let Some(window) = crate::main_window(cx) else {
         return;
     };
     cx.set_global(HidingToTray);

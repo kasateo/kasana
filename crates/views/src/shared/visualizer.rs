@@ -9,7 +9,7 @@ use gpui::{
     div,
 };
 use music::{Listening, Spectrum};
-use ui::{Levels, Visualizer, VisualizerStyle};
+use ui::{Levels, Tuning, Visualizer, VisualizerStyle};
 
 /// How long the drawn levels take to close 63% of the gap to the analyzer's. A time constant
 /// rather than a share per frame, so the motion is the same on a 60 Hz and a 144 Hz display
@@ -277,6 +277,7 @@ pub struct SpectrumLook {
     /// How tall the box of the spectrum is.
     pub max: Pixels,
     pub style: VisualizerStyle,
+    pub tuning: Tuning,
     pub tint: Option<Hsla>,
     pub corner: Option<Pixels>,
 }
@@ -311,6 +312,7 @@ impl Render for SpectrumView {
             Visualizer::new(self.drive.levels(), look.max)
                 .opacity(self.drive.presence())
                 .style_kind(look.style)
+                .tuning(look.tuning)
                 .when_some(look.tint, |this, tint| this.tint(tint))
                 .when_some(look.corner, |this, radius| this.corner_radius(radius))
                 .absolute()

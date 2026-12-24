@@ -176,6 +176,6 @@ pub use unfold::{Cascade, Unfold};
 pub use vacancy::Vacancy;
 pub use veil::{VeilEdge, VeilRamp, effects, veil};
 pub use view::Mode;
-pub use visualizer::{Levels, Visualizer, VisualizerStyle};
+pub use visualizer::{Knob, Levels, Tuning, Visualizer, VisualizerStyle};
 pub use wallpaper::{Backed, WALLPAPER_TRANSPARENCY, wallpaper};
 pub use waves::Waves;

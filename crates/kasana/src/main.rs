@@ -6,6 +6,7 @@ mod app_icon;
 mod app_icons;
 #[macro_use]
 mod assets;
+mod card_window;
 mod console;
 mod dock;
 #[cfg(target_os = "macos")]
@@ -239,6 +240,7 @@ fn main() -> ExitCode {
         memory::watch(cx);
 
         icon_choice::install(cx);
+        card_window::install(cx);
         open_window(cx).detach();
         // custom build: start hidden in the tray when asked, unless a file or link opened us
         let hide_at_start = args.is_empty()
@@ -703,8 +705,9 @@ fn open_window(cx: &mut App) -> gpui::Task<()> {
         },
     );
     // gpui opens the window on the app's next turn, and Kasana cannot run without it.
-    cx.spawn(async move |_| {
+    cx.spawn(async move |cx| {
         opening.await.expect("failed to open window");
+        cx.update(|cx| cx.defer(card_window::sync));
     })
 }
 

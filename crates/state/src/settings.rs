@@ -670,6 +670,45 @@ struct Visualizer {
     /// Whether the visualizer draws the track at its own level rather than at the volume.
     absolute: bool,
     screens: VisualizerScreens,
+    /// How the listener turned each style's knobs, in percent, by the ids of both.
+    tuning: BTreeMap<String, BTreeMap<String, u16>>,
+}
+
+/// What lies behind the track card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CardBackdrop {
+    /// The cover's colours, flowing.
+    #[default]
+    Colors,
+    /// The cover itself, darkened.
+    Cover,
+    /// The plain colour of the theme's own cards.
+    Theme,
+    /// Nothing, so the card's content floats alone.
+    Clear,
+}
+
+impl CardBackdrop {
+    pub const ALL: [Self; 4] = [Self::Colors, Self::Cover, Self::Theme, Self::Clear];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Colors => "colors",
+            Self::Cover => "cover",
+            Self::Theme => "theme",
+            Self::Clear => "clear",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Colors => "settings-card-backdrop-colors",
+            Self::Cover => "settings-card-backdrop-cover",
+            Self::Theme => "settings-card-backdrop-theme",
+            Self::Clear => "settings-card-backdrop-clear",
+        }
+    }
 }
 
 /// The `[card]` table: the floating track card.
@@ -684,9 +723,19 @@ pub struct TrackCard {
     pub height: f32,
     /// Whether it shows the lyrics rather than the visualizer.
     pub lyrics: bool,
-    /// The visualizer's style on the card.
-    #[serde(with = "style_name")]
-    pub style: ui::VisualizerStyle,
+    /// Whether it stands in a window of its own above every other one.
+    pub on_top: bool,
+    pub backdrop: CardBackdrop,
+    /// How solid the backdrop is, from 0 to 1.
+    pub opacity: f32,
+    /// Whether the cover, the title and the artist are shown.
+    pub info: bool,
+    /// Whether the playback buttons come up under the pointer.
+    pub buttons: bool,
+    /// Whether the visualizer moves behind the lyrics.
+    pub behind: bool,
+    /// How large the lyrics are set beside the size that suits the card.
+    pub text: f32,
 }
 
 impl Default for TrackCard {
@@ -695,24 +744,17 @@ impl Default for TrackCard {
             shown: false,
             x: -1.,
             y: -1.,
-            width: 320.,
-            height: 220.,
-            lyrics: false,
-            style: ui::VisualizerStyle::Mirror,
+            width: 420.,
+            height: 300.,
+            lyrics: true,
+            on_top: false,
+            backdrop: CardBackdrop::Colors,
+            opacity: 1.,
+            info: true,
+            buttons: true,
+            behind: true,
+            text: 1.,
         }
-    }
-}
-
-/// A visualizer style saved by its settings name.
-mod style_name {
-    use serde::{Deserialize as _, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(style: &ui::VisualizerStyle, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(style.id())
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<ui::VisualizerStyle, D::Error> {
-        Ok(ui::VisualizerStyle::from_id(&String::deserialize(from)?))
     }
 }
 
@@ -1341,6 +1383,7 @@ impl Default for Visualizer {
             style: ui::VisualizerStyle::default().id().to_owned(),
             absolute: false,
             screens: VisualizerScreens::default(),
+            tuning: BTreeMap::new(),
         }
     }
 }
@@ -1528,6 +1571,8 @@ struct StateValues {
     resume: Option<Resume>,
     window: Option<Frame>,
     mini_player: Option<Frame>,
+    /// Where the track card stands while it has a window of its own.
+    card_window: Option<Frame>,
     system_theme: String,
     /// The variant last chosen in each theme family, by family id.
     theme_variants: HashMap<String, String>,
@@ -1574,6 +1619,7 @@ impl Default for StateValues {
             resume: None,
             window: None,
             mini_player: None,
+            card_window: None,
             system_theme: ThemeKind::Dark.id().to_owned(),
             theme_variants: HashMap::new(),
             picks: Vec::new(),
@@ -1739,6 +1785,7 @@ pub struct AppSettings {
     state_changed: bool,
     watch: Option<Subscription>,
     mini_watch: Option<Subscription>,
+    card_watch: Option<Subscription>,
     writable: bool,
     /// What `settings.toml` held when it was last read or written, so the watcher can tell our
     /// own writes from another program's and a save can edit the text in place.
@@ -1869,6 +1916,7 @@ impl AppSettings {
             state_changed: false,
             watch: None,
             mini_watch: None,
+            card_watch: None,
             writable,
             disk,
             broken,
@@ -3701,6 +3749,46 @@ impl AppSettings {
         self.schedule_save(cx);
     }
 
+    /// How the listener turned the knobs of `style`.
+    pub fn visualizer_tuning(&self, style: ui::VisualizerStyle) -> ui::Tuning {
+        let mut tuning = ui::Tuning::default();
+        if let Some(turned) = self.values.visualizer.tuning.get(style.id()) {
+            for knob in ui::Knob::ALL {
+                if let Some(percent) = turned.get(knob.id()) {
+                    tuning.turn(knob, *percent);
+                }
+            }
+        }
+        tuning
+    }
+
+    /// Turns `knob` of `style` to `percent`. One turned back to where it stood is forgotten.
+    pub fn set_visualizer_knob(
+        &mut self,
+        style: ui::VisualizerStyle,
+        knob: ui::Knob,
+        percent: u16,
+        cx: &mut Context<Self>,
+    ) {
+        let tuning = &mut self.values.visualizer.tuning;
+        let turned = tuning.entry(style.id().to_owned()).or_default();
+        match percent == knob.usual() {
+            true => turned.remove(knob.id()),
+            false => turned.insert(knob.id().to_owned(), percent),
+        };
+        if turned.is_empty() {
+            tuning.remove(style.id());
+        }
+        self.schedule_save(cx);
+    }
+
+    /// Turns every knob of `style` back.
+    pub fn reset_visualizer(&mut self, style: ui::VisualizerStyle, cx: &mut Context<Self>) {
+        if self.values.visualizer.tuning.remove(style.id()).is_some() {
+            self.schedule_save(cx);
+        }
+    }
+
     pub fn track_card(&self) -> TrackCard {
         self.values.card
     }
@@ -3911,6 +3999,24 @@ impl AppSettings {
         }
         self.state.mini_player = Some(frame);
         self.schedule_state_save(cx);
+    }
+
+    /// Saves the frame of the track card's own window now and on every move or resize.
+    pub fn watch_card_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_card_frame(window, cx);
+        self.card_watch = Some(cx.observe_window_bounds(window, |this, window, cx| {
+            this.keep_card_frame(window, cx);
+        }));
+    }
+
+    fn keep_card_frame(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let frame = Frame::of(window);
+        if !frame.sane() || self.state.card_window == Some(frame) {
+            return;
+        }
+        self.state.card_window = Some(frame);
+        // Nothing draws the stored frame, so a move or resize wakes no observer.
+        self.save_state_quietly(cx);
     }
 
     /// Wakes observers and debounces a `settings.toml` write.
@@ -4321,6 +4427,24 @@ pub fn remember_window(window: &mut Window, cx: &mut App) {
 /// Restores the mini player on a connected display, keeping its frame inside the usable area.
 pub fn mini_player_placement(least: Size<Pixels>, cx: &App) -> Option<(WindowBounds, DisplayId)> {
     let frame = Kasana::global(cx).settings.read(cx).state.mini_player?;
+    restored(frame, least, cx)
+}
+
+/// Restores the track card's own window on a connected display, whole within its usable area.
+pub fn card_window_placement(least: Size<Pixels>, cx: &App) -> Option<(WindowBounds, DisplayId)> {
+    let frame = Kasana::global(cx).settings.read(cx).state.card_window?;
+    restored(frame, least, cx)
+}
+
+/// Starts saving where the track card's own window stands.
+pub fn remember_card_window(window: &mut Window, cx: &mut App) {
+    let settings = Kasana::global(cx).settings.clone();
+    settings.update(cx, |settings, cx| settings.watch_card_window(window, cx));
+}
+
+/// `frame` as a placement inside the usable area of the display its centre lies on, `None` when
+/// that display is gone.
+fn restored(frame: Frame, least: Size<Pixels>, cx: &App) -> Option<(WindowBounds, DisplayId)> {
     if !frame.sane() {
         return None;
     }

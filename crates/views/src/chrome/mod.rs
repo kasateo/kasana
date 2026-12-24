@@ -1,7 +1,7 @@
 mod aside;
 pub(crate) mod comments;
 mod downloads;
-mod floating_card;
+pub(crate) mod floating_card;
 pub(crate) mod jam;
 pub(crate) mod members;
 mod notice;

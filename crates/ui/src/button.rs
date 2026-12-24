@@ -731,6 +731,8 @@ impl RenderOnce for Button {
         let glow_color = match lit {
             Some((true, color)) => Some(color),
             Some((false, _)) => Some(theme.table_hover),
+            // the drop is fill enough, so a pointer resting here must not lay another over it
+            None if landing.is_some() => None,
             None => hover_fill,
         };
         let tracked = interactive && !hoverless && glow_color.is_some();
