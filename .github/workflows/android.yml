@@ -59,7 +59,8 @@ jobs:
         env:
           KASANA_KEYSTORE_PASSWORD: ${{ secrets.KASANA_KEYSTORE_PASSWORD }}
           KASANA_KEY_ALIAS: ${{ secrets.KASANA_KEY_ALIAS }}
-          KASANA_KEY_PASSWORD: ${{ secrets.KASANA_KEY_PASSWORD }}
+          # A PKCS12 store has one password for itself and its key.
+          KASANA_KEY_PASSWORD: ${{ secrets.KASANA_KEYSTORE_PASSWORD }}
         run: |
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
