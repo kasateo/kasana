@@ -133,11 +133,12 @@ impl CloudForm {
     }
 
     fn signed_in(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let (username, usage, avatar, busy, newer, error) = {
+        let (username, usage, programs, avatar, busy, newer, error) = {
             let cloud = self.cloud.read(cx);
             (
                 cloud.username().unwrap_or_default().to_owned(),
                 cloud.usage(),
+                cloud.programs().iter().map(|program| program.name()).collect::<Vec<_>>().join(", "),
                 cloud.avatar(),
                 cloud.busy(),
                 cloud.newer(),
@@ -267,6 +268,15 @@ impl CloudForm {
             .flex_col()
             .child(Row::new(t!("cloud-signed-in-as", name = username), who))
             .children(usage_row)
+            .when(!programs.is_empty(), |this| {
+                this.child(
+                    Row::new(
+                        t!("cloud-programs"),
+                        div().text_sm().text_color(muted).child(programs),
+                    )
+                    .detail(t!("cloud-programs-detail")),
+                )
+            })
             .child(Row::new(t!("cloud-avatar"), div().flex().gap_2().child(change).child(remove)))
             .child(Row::new(t!("cloud-sync"), div().flex().gap_2().child(up).child(down)).detail(
                 match newer {

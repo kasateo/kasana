@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.2.9
+
+### Added
+
+- The cloud page shows which programs share your account.
+
+### Changed
+
+- Kasana and Tonika sign in with one Discord application.
+
 ## 0.2.8
 
 ### Added

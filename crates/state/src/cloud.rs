@@ -85,6 +85,41 @@ pub struct CloudUsage {
     pub files: u64,
 }
 
+/// A program the account is signed in to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudProgram {
+    Kasana,
+    Tonika,
+}
+
+impl CloudProgram {
+    /// Reads the server's name for a program. One this version does not know is left out.
+    fn read(id: &str) -> Option<Self> {
+        match id {
+            "kasana" => Some(Self::Kasana),
+            "tonika" => Some(Self::Tonika),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Kasana => "Kasana",
+            Self::Tonika => "Tonika",
+        }
+    }
+}
+
+/// The programs in the server's answer about the account, the one used last first.
+fn programs(me: &Json) -> Vec<CloudProgram> {
+    me.get("programs")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|program| CloudProgram::read(program.get("id")?.as_str()?))
+        .collect()
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Auth {
     username: String,
@@ -102,6 +137,7 @@ type Json = serde_json::Value;
 /// What a refresh learned about the account.
 struct Overview {
     usage: Option<CloudUsage>,
+    programs: Vec<CloudProgram>,
     avatar: Option<PathBuf>,
     /// The settings file the cloud holds, with when it last changed in seconds since 1970.
     remote: Option<(String, Option<i64>)>,
@@ -113,6 +149,7 @@ pub struct Cloud {
     http: reqwest::Client,
     account: Option<Auth>,
     usage: Option<CloudUsage>,
+    programs: Vec<CloudProgram>,
     avatar: Option<PathBuf>,
     busy: bool,
     waiting: bool,
@@ -134,6 +171,7 @@ impl Cloud {
             http: music::tls::client(),
             account: None,
             usage: None,
+            programs: Vec::new(),
             avatar: None,
             busy: false,
             waiting: false,
@@ -162,6 +200,11 @@ impl Cloud {
 
     pub fn usage(&self) -> Option<CloudUsage> {
         self.usage
+    }
+
+    /// The programs this account is signed in to, the one used last first.
+    pub fn programs(&self) -> &[CloudProgram] {
+        &self.programs
     }
 
     /// The cached avatar as a `file://` address, for the picture to show.
@@ -278,6 +321,7 @@ impl Cloud {
         forget_avatar();
         self.account = None;
         self.usage = None;
+        self.programs.clear();
         self.avatar = None;
         self.newer = false;
         self.uploaded = None;
@@ -311,6 +355,7 @@ impl Cloud {
                     Ok(overview) => {
                         this.error = None;
                         this.usage = overview.usage;
+                        this.programs = overview.programs;
                         if overview.avatar.is_some() || this.avatar.is_none() {
                             this.avatar = overview.avatar;
                         }
@@ -611,6 +656,7 @@ async fn overview(http: &reqwest::Client, auth: &Auth) -> Result<Overview, Cloud
     let remote = fetch_settings(http, auth).await.ok().flatten();
     Ok(Overview {
         usage,
+        programs: programs(&me),
         avatar,
         remote,
     })
@@ -762,4 +808,16 @@ fn prepare_avatar(path: &Path) -> Result<Vec<u8>> {
         }
     }
     anyhow::bail!("the picture does not fit")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_programs_and_an_older_server_are_no_trouble() {
+        let me = serde_json::json!({ "programs": [{ "id": "tonika", "last": 2 }, { "id": "later" }, {}, { "id": "kasana" }] });
+        assert_eq!(programs(&me), [CloudProgram::Tonika, CloudProgram::Kasana]);
+        assert!(programs(&serde_json::json!({ "user": {} })).is_empty());
+    }
 }
