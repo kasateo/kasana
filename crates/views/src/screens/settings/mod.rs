@@ -116,6 +116,7 @@ enum Slot {
     Visualizer,
     VisualizerScreens,
     VisualizerAbsolute,
+    TrackCard,
     PlayerBarLayout,
     PlayerBarIsland,
     PlayerBarIslandPage,
@@ -1175,6 +1176,10 @@ impl SettingsView {
                 t!("settings-visualizer-screens"),
                 t!("settings-visualizer-screens-detail"),
             ),
+            Slot::TrackCard => (
+                t!("settings-track-card"),
+                t!("settings-track-card-detail"),
+            ),
             Slot::VisualizerAbsolute => (
                 t!("settings-visualizer-absolute"),
                 t!("settings-visualizer-absolute-detail"),
@@ -1508,6 +1513,7 @@ impl SettingsView {
             Slot::PlayerBarTimeLeft => self.player_bar_time_left_row(cx),
             Slot::VisualizerScreens => self.visualizer_screens_row(cx),
             Slot::VisualizerAbsolute => self.visualizer_absolute_row(cx),
+            Slot::TrackCard => self.track_card_row(cx),
             Slot::BackgroundImage => self.background_image_row(cx),
             Slot::Opacity => self.opacity_row(cx),
             Slot::Blur => self.blur_row(cx),

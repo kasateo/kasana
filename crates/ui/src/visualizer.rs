@@ -1,5 +1,5 @@
 use gpui::prelude::*;
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use gpui::{
     App, Background, Bounds, Div, Hsla, IntoElement, PathBuilder, Pixels, Point, RenderOnce,
@@ -13,6 +13,12 @@ use crate::snapped;
 use crate::theme::{ActiveTheme as _, legible};
 
 const GAP: f32 = 3.;
+/// How many blocks a full level stacks to.
+const BLOCKS: usize = 14;
+/// How wide a dot is at most.
+const DOT: f32 = 9.;
+/// The share of the height the rays' empty hub takes.
+const RAY_HUB: f32 = 0.25;
 const OPACITY: f32 = 0.32;
 const STROKE: f32 = 2.;
 const CHANNELS: [f32; 2] = [0.62, 1.];
@@ -52,14 +58,26 @@ pub enum VisualizerStyle {
     Wave,
     /// The wave's line alone, without its body.
     Line,
+    /// Bars growing up and down from the middle.
+    Mirror,
+    /// Bars cut into stacked blocks, as a level meter.
+    Blocks,
+    /// One dot per band, riding its level, over a faint trail.
+    Dots,
+    /// Spokes fanning out from the middle of the floor.
+    Rays,
 }
 
 impl VisualizerStyle {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 8] = [
         Self::None,
         Self::Bars,
         Self::Wave,
         Self::Line,
+        Self::Mirror,
+        Self::Blocks,
+        Self::Dots,
+        Self::Rays,
     ];
 
     pub fn shown(self) -> bool {
@@ -72,6 +90,10 @@ impl VisualizerStyle {
             Self::Bars => "bars",
             Self::Wave => "wave",
             Self::Line => "line",
+            Self::Mirror => "mirror",
+            Self::Blocks => "blocks",
+            Self::Dots => "dots",
+            Self::Rays => "rays",
         }
     }
 
@@ -80,6 +102,10 @@ impl VisualizerStyle {
             "none" => Self::None,
             "bars" => Self::Bars,
             "line" => Self::Line,
+            "mirror" => Self::Mirror,
+            "blocks" => Self::Blocks,
+            "dots" => Self::Dots,
+            "rays" => Self::Rays,
             _ => Self::default(),
         }
     }
@@ -91,6 +117,10 @@ impl VisualizerStyle {
             Self::Bars => t!("settings-visualizer-style-bars"),
             Self::Wave => t!("settings-visualizer-style-wave"),
             Self::Line => t!("settings-visualizer-style-line"),
+            Self::Mirror => t!("settings-visualizer-style-mirror"),
+            Self::Blocks => t!("settings-visualizer-style-blocks"),
+            Self::Dots => t!("settings-visualizer-style-dots"),
+            Self::Rays => t!("settings-visualizer-style-rays"),
         }
     }
 
@@ -205,18 +235,130 @@ impl RenderOnce for Visualizer {
                 this.child(bars(levels.clone(), max, color.opacity(OPACITY), corner))
             })
             .when(style.wave(), |this| {
-                this.child(glow(levels.clone(), color, corner))
-                    .child(line(levels.clone(), color, corner))
+                this.child(glow(levels.clone(), color, corner)).child(line(
+                    levels.clone(),
+                    color,
+                    corner,
+                ))
             })
             .when(style == VisualizerStyle::Line, |this| {
                 this.child(glow(levels.clone(), color, corner))
                     .child(thin_line(levels.clone(), color, corner))
-            })
-;
+            });
+        if matches!(
+            style,
+            VisualizerStyle::Mirror
+                | VisualizerStyle::Blocks
+                | VisualizerStyle::Dots
+                | VisualizerStyle::Rays
+        ) {
+            visualizer = visualizer.child(shapes(style, levels, max, color, corner));
+        }
 
         visualizer.style().refine(&overrides);
         visualizer
     }
+}
+
+/// The styles built of flat shapes, one or a few per band. A shape reaching past a rounded corner
+/// is cut to it.
+fn shapes(
+    style: VisualizerStyle,
+    levels: Levels,
+    max: Pixels,
+    color: Hsla,
+    corner: Option<Pixels>,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let levels = levels.mixed();
+            let count = levels.len() as f32;
+            let gap = px(GAP);
+            let width = (bounds.size.width - gap * (count - 1.)) / count;
+            if levels.is_empty() || width <= Pixels::ZERO {
+                return;
+            }
+            let outline = corner.map(|radius| outline(bounds, radius));
+            let floor = bounds.origin.y + bounds.size.height;
+            let mut draw = |shape: Vec<Point<Pixels>>, color: Hsla| match &outline {
+                Some(outline) => polygon(&cut(shape, outline), color, window),
+                None => polygon(&shape, color, window),
+            };
+            let block = |left: Pixels, top: Pixels, bottom: Pixels| {
+                vec![
+                    point(left, top),
+                    point(left + width, top),
+                    point(left + width, bottom),
+                    point(left, bottom),
+                ]
+            };
+            let hub = point(bounds.origin.x + bounds.size.width / 2., floor);
+
+            for (index, level) in levels.into_iter().enumerate() {
+                let level = level.clamp(0., 1.);
+                let left = bounds.origin.x + (width + gap) * index as f32;
+                match style {
+                    VisualizerStyle::Mirror => {
+                        let half = max * level / 2.;
+                        if half > px(0.5) {
+                            let middle = floor - max / 2.;
+                            draw(
+                                block(left, middle - half, middle + half),
+                                color.opacity(OPACITY),
+                            );
+                        }
+                    }
+                    VisualizerStyle::Blocks => {
+                        let step = max / BLOCKS as f32;
+                        for row in 0..(level * BLOCKS as f32).round() as usize {
+                            let bottom = floor - step * row as f32;
+                            draw(
+                                block(left, bottom - step + gap, bottom),
+                                color.opacity(OPACITY),
+                            );
+                        }
+                    }
+                    VisualizerStyle::Dots => {
+                        let size = width.min(px(DOT));
+                        let top = floor - (max - size) * level - size;
+                        let middle = left + width / 2.;
+                        draw(block(left, top + size, floor), color.opacity(FILL_BASE));
+                        let dot = (0..ARC_STEPS)
+                            .map(|step| {
+                                let turn = step as f32 / ARC_STEPS as f32 * TAU;
+                                point(
+                                    middle + size / 2. * turn.cos(),
+                                    top + size / 2. + size / 2. * turn.sin(),
+                                )
+                            })
+                            .collect();
+                        draw(dot, color.opacity(OPACITY * 2.5));
+                    }
+                    _ => {
+                        // A half turn of spokes, the lowest band lying to the left.
+                        let turn = PI + PI * (index as f32 + 0.5) / count;
+                        let (along, across) = (turn.sin_cos().1, turn.sin_cos().0);
+                        let reach = max * (RAY_HUB + (1. - RAY_HUB) * level);
+                        let start = max * RAY_HUB;
+                        let half = px(STROKE);
+                        let at = |distance: Pixels, side: f32| {
+                            point(
+                                hub.x + distance * along - half * across * side,
+                                hub.y + distance * across + half * along * side,
+                            )
+                        };
+                        draw(
+                            vec![at(start, -1.), at(reach, -1.), at(reach, 1.), at(start, 1.)],
+                            color.opacity(OPACITY * 1.6),
+                        );
+                    }
+                }
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// The wave's line alone: its stroke without the body under it.
@@ -248,12 +390,7 @@ fn thin_line(levels: Levels, color: Hsla, corner: Option<Pixels>) -> impl IntoEl
 
 /// Paints the bars straight from their levels rather than laying out an element each, so the
 /// ones that reach a rounded corner can be cut to it.
-fn bars(
-    levels: Levels,
-    max: Pixels,
-    color: Hsla,
-    corner: Option<Pixels>,
-) -> impl IntoElement {
+fn bars(levels: Levels, max: Pixels, color: Hsla, corner: Option<Pixels>) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {

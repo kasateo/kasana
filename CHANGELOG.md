@@ -7,9 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.2.6
+
 ### Added
 
 - The sidebar highlight flows like a drop between pages.
+- A floating track card with visualizer or lyrics.
+- Four new visualizers: mirror, blocks, dots and rays.
+- The phone app shows your picture in the corner.
 
 ## 0.2.5
 

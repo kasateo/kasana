@@ -1,5 +1,7 @@
 package io.github.kasateo.kasana.ui
 
+import io.github.kasateo.kasana.data.KasanaCloud
+import androidx.compose.foundation.Image
 import io.github.kasateo.kasana.R
 import io.github.kasateo.kasana.data.LocalTrack
 import io.github.kasateo.kasana.i18n.AppStrings
@@ -304,6 +306,29 @@ internal fun RecentlyPlayedSection(
     }
 }
 
+/** The account button's face: the picture the listener chose for the corner, or the plain icon. */
+@Composable
+private fun CornerAccount(label: String, signedIn: Boolean, providerPicture: String?) {
+    val context = LocalContext.current
+    val source = KasanaCloud.topAvatar
+    LaunchedEffect(source, KasanaCloud.username) {
+        if (source == "cloud") KasanaCloud.loadPicture(context)
+    }
+    val face = Modifier.size(28.dp).clip(CircleShape)
+    val cloud = KasanaCloud.picture
+    when {
+        source == "cloud" && cloud != null -> Image(cloud, label, face, contentScale = ContentScale.Crop)
+        source == "provider" && !providerPicture.isNullOrBlank() ->
+            AsyncImage(providerPicture, label, face, contentScale = ContentScale.Crop)
+        else -> Icon(
+            painter = painterResource(R.drawable.ic_kasana_account),
+            contentDescription = label,
+            tint = if (signedIn) KasanaTextPrimary else KasanaTextSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
 @Composable
 internal fun LibraryTopBar(
     searchQuery: String,
@@ -318,6 +343,7 @@ internal fun LibraryTopBar(
     activeDownloadCount: Int = 0,
     hasSignedInAccount: Boolean = false,
     onAccountClick: (() -> Unit)? = null,
+    providerPicture: String? = null,
     onDownloadsClick: (() -> Unit)? = null,
     onRefreshClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -355,12 +381,7 @@ internal fun LibraryTopBar(
                     onClick = onAccountClick,
                     modifier = Modifier.size(36.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_kasana_account),
-                        contentDescription = s4.accountTitle,
-                        tint = if (hasSignedInAccount) KasanaTextPrimary else KasanaTextSecondary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    CornerAccount(s4.accountTitle, hasSignedInAccount, providerPicture)
                 }
             } else {
                 Spacer(modifier = Modifier.size(36.dp))

@@ -57,6 +57,7 @@ actions!(
         OpenRadio,
         OpenEqualizer,
         ToggleEditMode,
+        ToggleTrackCard,
         ToggleFullscreen,
         ToggleQueue,
         ToggleLyrics,

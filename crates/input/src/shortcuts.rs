@@ -13,7 +13,7 @@ use crate::{
     OpenPlaylists, OpenRadio, OpenSearch, OpenSettings, OpenSongs, POWERBAR_CONTEXT, Refresh,
     ResetFontSize, RestartTrack, SEARCH_CONTEXT, SeekBack, SeekForward, ShowPlaying, ShowShortcuts,
     SongNext, SongPrevious, StopAfterTrack, ToggleEditMode, ToggleFullscreen, ToggleLyrics,
-    ToggleMute, TogglePlayback, TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleSidebar,
+    ToggleMute, TogglePlayback, TogglePowerbar, ToggleQueue, ToggleShuffle, ToggleSidebar, ToggleTrackCard,
     ToggleWindowFullscreen, VolumeDown, VolumeUp, WORKSPACE_CONTEXT,
 };
 
@@ -325,6 +325,15 @@ const SHORTCUTS: &[Shortcut] = &[
         scope: Scope::Anywhere,
         bind: bind::<ToggleEditMode>,
         defaults: &["cmd-shift-e", "ctrl-shift-e"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "toggle-track-card",
+        key: "keybind-toggle-track-card",
+        section: Section::Navigation,
+        scope: Scope::Anywhere,
+        bind: bind::<ToggleTrackCard>,
+        defaults: &["cmd-shift-k", "ctrl-shift-k"],
         mac: &[],
     },
     Shortcut {

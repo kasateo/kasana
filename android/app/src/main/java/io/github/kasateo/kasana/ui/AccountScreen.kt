@@ -1,5 +1,8 @@
 package io.github.kasateo.kasana.ui
 
+import io.github.kasateo.kasana.data.KasanaCloud
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.FilterChip
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -155,6 +158,8 @@ internal fun AccountScreen(
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                 )
 
+                CornerPictureChoice(russian = strings.localeTag.startsWith("ru"))
+
                 HorizontalDivider(color = KasanaRowDivider, thickness = 0.5.dp)
 
                 Text(
@@ -204,6 +209,34 @@ internal fun AccountScreen(
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+/** Picks whose picture the top left corner wears, as the desktop's setting does. */
+@Composable
+private fun CornerPictureChoice(russian: Boolean) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = if (russian) "Картинка в углу" else "Corner picture",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = KasanaTextSecondary,
+            modifier = Modifier.padding(start = 2.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "" to if (russian) "Нет" else "None",
+                "cloud" to "Kasana Cloud",
+                "provider" to if (russian) "Провайдер" else "Provider",
+            ).forEach { (source, name) ->
+                FilterChip(
+                    selected = KasanaCloud.topAvatar == source,
+                    onClick = { KasanaCloud.chooseTopAvatar(context, source) },
+                    label = { Text(name) },
+                )
             }
         }
     }

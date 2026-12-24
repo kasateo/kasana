@@ -1845,6 +1845,14 @@ impl Render for Root {
             .on_action(|_: &OpenRadio, _, cx| navigate(Destination::Radio, cx))
             .on_action(|_: &OpenEqualizer, _, cx| navigate(Destination::Equalizer, cx))
             .on_action(|_: &input::ToggleEditMode, _, cx| state::EditMode::toggle(cx))
+            .on_action(|_: &input::ToggleTrackCard, _, cx| {
+                let settings = Kasana::global(cx).settings.clone();
+                settings.update(cx, |settings, cx| {
+                    let card = settings.track_card();
+                    let shown = !card.shown;
+                    settings.set_track_card(state::TrackCard { shown, ..card }, cx);
+                });
+            })
             .on_action(cx.listener(|this, _: &Refresh, _, cx| this.refresh(cx)))
             .on_action(cx.listener(|this, _: &ToggleFullscreen, _, cx| this.toggle_fullscreen(cx)))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())

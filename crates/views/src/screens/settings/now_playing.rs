@@ -33,7 +33,7 @@ impl SettingsView {
         let shown = self.settings.read(cx).visualizer_style().shown();
         vec![
             Group::untitled()
-                .rows([Slot::Ambient, Slot::Visualizer])
+                .rows([Slot::Ambient, Slot::Visualizer, Slot::TrackCard])
                 .rows(
                     shown
                         .then_some([Slot::VisualizerScreens, Slot::VisualizerAbsolute])
@@ -187,6 +187,22 @@ impl SettingsView {
         }));
 
         Row::picker(t!("settings-visualizer-screens"), picker).into_any_element()
+    }
+
+    pub(super) fn track_card_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let card = self.settings.read(cx).track_card();
+        Row::new(
+            t!("settings-track-card"),
+            Switch::new("track-card-shown", card.shown).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    let shown = !card.shown;
+                    this.settings.update(cx, |settings, cx| {
+                        settings.set_track_card(state::TrackCard { shown, ..card }, cx)
+                    });
+                },
+            )),
+        )
+        .into_any_element()
     }
 
     pub(super) fn visualizer_absolute_row(&self, cx: &mut Context<Self>) -> AnyElement {

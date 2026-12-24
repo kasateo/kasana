@@ -143,7 +143,7 @@ pub use quick::{Quick, QuickDialog};
 pub use settings::{
     AppSettings, ConnectName, DiscordBadge, DiscordName, FilterValue, FullscreenControlsAutohide,
     LYRICS_SOURCES, SEEK_STEPS, VOLUME_LIMITS, AppIcon, LyricsStyle, PageWidth, PlayerBarIsland, PlayerBarLayout, Reloaded, RomanizationScripts,
-    SYSTEM_FONT, SideTab, StreamSettings, ThemeFamily, ThemeOffer, ThemeVariant, VisualizerScreens,
+    SYSTEM_FONT, SideTab, StreamSettings, ThemeFamily, ThemeOffer, ThemeVariant, TrackCard, VisualizerScreens,
     equalizer_profile_label, mini_player_placement, remember_mini_player, remember_window,
     window_placement,
 };

@@ -15,7 +15,7 @@ use ui::{
     shown_listing,
 };
 
-use crate::chrome::{
+use crate::chrome::{FloatingCard, 
     AppNotice, Chrome, Footing, Held, PlayerBar, SidebarLeft, SidebarRight, SwipeCue,
     TitleBarOptions, foot_fade, sheet_cuts, sheet_edge,
 };
@@ -43,6 +43,7 @@ pub(crate) struct Workspace {
     settings: Entity<AppSettings>,
     sidebar_right: Entity<SidebarRight>,
     notice: Entity<AppNotice>,
+    card: Entity<FloatingCard>,
     swipe_cue: Entity<SwipeCue>,
     content: AnyView,
     /// A screen's own header, floated over the top of the page and outside its transition.
@@ -102,6 +103,7 @@ impl Workspace {
     ) -> Self {
         freeform::install(cx);
         let sidebar = cx.new(SidebarLeft::new);
+        let card = cx.new(|cx| FloatingCard::new(playback.clone(), cx));
         let sidebar_right = cx.new(|cx| SidebarRight::new(queue.clone(), playback.clone(), cx));
         let player_bar = cx.new(|cx| PlayerBar::new(playback.clone(), queue, cx));
         // The island holds still under the pointer and moves on once it leaves.
@@ -124,6 +126,7 @@ impl Workspace {
             settings,
             sidebar_right,
             notice: cx.new(AppNotice::new),
+            card,
             swipe_cue: cx.new(SwipeCue::new),
             content,
             header: None,
@@ -791,6 +794,7 @@ impl Render for Workspace {
             // Deferred so the cards sit above the sidebars' resize grips. The root draws the
             // dialogs after the shell, so those still cover them.
             .child(deferred(self.notice.clone()))
+            .child(self.card.clone())
             // The edit bar and drag overlays of the layout edit mode.
             .children(crate::chrome::panels::edit_overlay(window, cx))
     }

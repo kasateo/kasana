@@ -2,6 +2,9 @@ package io.github.kasateo.kasana.data
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
@@ -17,6 +20,7 @@ private const val BASE_URL = "https://kasana.kasateo.lol"
 private const val CLOUD_PREFS = "kasana_cloud"
 private const val KEY_TOKEN = "token"
 private const val KEY_USERNAME = "username"
+private const val KEY_TOP_AVATAR = "top_avatar"
 private const val KEY_WAITING_SINCE = "waiting_since"
 
 /** How long a sign-in started here may take to come back from the browser. */
@@ -34,12 +38,47 @@ internal object KasanaCloud {
     var username by mutableStateOf<String?>(null)
         private set
 
+    /** Whose picture the top corner wears: "cloud", "provider" or nobody's (""). */
+    var topAvatar by mutableStateOf("")
+        private set
+
+    /** The cloud account's picture, once [loadPicture] has fetched it. */
+    var picture by mutableStateOf<ImageBitmap?>(null)
+        private set
+
+    fun chooseTopAvatar(context: Context, source: String) {
+        topAvatar = source
+        prefs(context).edit().putString(KEY_TOP_AVATAR, source).apply()
+    }
+
+    suspend fun loadPicture(context: Context) {
+        val token = prefs(context).getString(KEY_TOKEN, null) ?: return
+        picture = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = URL("$BASE_URL/api/me/avatar").openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 15_000
+                    connection.instanceFollowRedirects = false
+                    connection.setRequestProperty("User-Agent", "Kasana-Android")
+                    connection.setRequestProperty("Authorization", "Bearer $token")
+                    if (connection.responseCode != 200) return@runCatching null
+                    val bytes = connection.inputStream.use { it.readBytes() }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+        }
+    }
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE)
 
     fun restore(context: Context) {
         val prefs = prefs(context)
         username = if (prefs.contains(KEY_TOKEN)) prefs.getString(KEY_USERNAME, "") else null
+        topAvatar = prefs.getString(KEY_TOP_AVATAR, "").orEmpty()
     }
 
     /** Opens the website's Discord sign-in, which comes back as `kasana://auth?code=`. */
@@ -89,6 +128,7 @@ internal object KasanaCloud {
     private fun forget(context: Context) {
         prefs(context).edit().remove(KEY_TOKEN).remove(KEY_USERNAME).apply()
         username = null
+        picture = null
     }
 
     private suspend fun authorized(context: Context, call: suspend (String) -> String): String {

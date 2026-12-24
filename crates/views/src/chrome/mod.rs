@@ -1,6 +1,7 @@
 mod aside;
 pub(crate) mod comments;
 mod downloads;
+mod floating_card;
 pub(crate) mod jam;
 pub(crate) mod members;
 mod notice;
@@ -26,6 +27,7 @@ pub(crate) use aside::{Aside, PerchMoved, VerseLook, verse, verse_gap, verse_siz
 pub(crate) use comments::Comments;
 pub(crate) use jam::{JamCode, JamInvite, JamJoin};
 pub(crate) use members::Members;
+pub(crate) use floating_card::FloatingCard;
 pub(crate) use notice::AppNotice;
 pub(crate) use output_picker::OutputPicker;
 pub(crate) use player_bar::{BarParts, COVER_GAP, Held, PlayerBar, Volume};

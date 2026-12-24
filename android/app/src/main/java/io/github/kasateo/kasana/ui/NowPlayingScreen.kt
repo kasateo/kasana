@@ -1,5 +1,10 @@
 package io.github.kasateo.kasana.ui
 
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import io.github.kasateo.kasana.R
 import io.github.kasateo.kasana.i18n.LocalAppStrings
 import io.github.kasateo.kasana.i18n.Stage3Strings
@@ -2419,6 +2424,61 @@ private fun NowPlayingModePill(
 }
 
 
+/** The styles built of flat shapes, the same four the desktop draws. */
+private fun DrawScope.drawShapes(
+    style: VisualizerStyleOption,
+    left: FloatArray,
+    right: FloatArray,
+    color: Color,
+) {
+    val count = left.size
+    val gap = 3.dp.toPx()
+    val width = (size.width - gap * (count - 1)) / count
+    if (width <= 0f) return
+    val max = size.height * 0.9f
+    val floor = size.height
+    for (i in 0 until count) {
+        val level = max(left[i], right[i]).coerceIn(0f, 1f)
+        val x = (width + gap) * i
+        when (style) {
+            VisualizerStyleOption.Mirror -> {
+                val tall = max * level
+                if (tall > 1f) {
+                    drawRect(color.copy(alpha = 0.32f), Offset(x, floor - max / 2f - tall / 2f), Size(width, tall))
+                }
+            }
+            VisualizerStyleOption.Blocks -> {
+                val step = max / 14f
+                for (row in 0 until (level * 14f).roundToInt()) {
+                    drawRect(
+                        color.copy(alpha = 0.32f),
+                        Offset(x, floor - step * (row + 1) + gap),
+                        Size(width, (step - gap).coerceAtLeast(1f)),
+                    )
+                }
+            }
+            VisualizerStyleOption.Dots -> {
+                val dot = min(width, 9.dp.toPx())
+                val top = floor - (max - dot) * level - dot
+                drawRect(color.copy(alpha = 0.05f), Offset(x, top + dot), Size(width, floor - top - dot))
+                drawCircle(color.copy(alpha = 0.8f), dot / 2f, Offset(x + width / 2f, top + dot / 2f))
+            }
+            else -> {
+                // a half turn of spokes, the lowest band lying to the left
+                val turn = PI.toFloat() * (1f + (i + 0.5f) / count)
+                val start = max * 0.25f
+                val reach = max * (0.25f + 0.75f * level)
+                drawLine(
+                    color.copy(alpha = 0.5f),
+                    Offset(size.width / 2f + start * cos(turn), floor + start * sin(turn)),
+                    Offset(size.width / 2f + reach * cos(turn), floor + reach * sin(turn)),
+                    strokeWidth = 4.dp.toPx(),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun NowPlayingVisualizer(
     dataDir: String,
@@ -2569,6 +2629,13 @@ private fun NowPlayingVisualizer(
             smoothRight[i] = rightBands[prevIdx] * 0.22f + rightBands[i] * 0.56f + rightBands[nextIdx] * 0.22f
         }
 
+        if (style == VisualizerStyleOption.Mirror || style == VisualizerStyleOption.Blocks ||
+            style == VisualizerStyleOption.Dots || style == VisualizerStyleOption.Rays
+        ) {
+            drawShapes(style, smoothLeft, smoothRight, waveColor)
+            return@Canvas
+        }
+
         if (style == VisualizerStyleOption.Bars || style == VisualizerStyleOption.Both) {
             val count = smoothLeft.size
             val gap = 3.dp.toPx()
@@ -2594,7 +2661,9 @@ private fun NowPlayingVisualizer(
             }
         }
 
-        if (style == VisualizerStyleOption.Wave || style == VisualizerStyleOption.Both) {
+        if (style == VisualizerStyleOption.Wave || style == VisualizerStyleOption.Both ||
+            style == VisualizerStyleOption.Line
+        ) {
             val strokePx = 2.dp.toPx()
             val glowStrokePx = strokePx * 2.4f
             val glowRadiusPx = 10.dp.toPx()
@@ -2652,7 +2721,8 @@ private fun NowPlayingVisualizer(
                 fillPath.lineTo(wavePoints[lastPtIdx].x, h)
                 fillPath.close()
 
-                drawPath(
+                // the line style is the wave without its body
+                if (style != VisualizerStyleOption.Line) drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(

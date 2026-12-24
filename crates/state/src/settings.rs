@@ -483,6 +483,7 @@ struct Values {
     motion: Motion,
     player_bar: PlayerBar,
     visualizer: Visualizer,
+    card: TrackCard,
     playback: Playback,
     output: Output,
     equalizer: Equalizer,
@@ -669,6 +670,50 @@ struct Visualizer {
     /// Whether the visualizer draws the track at its own level rather than at the volume.
     absolute: bool,
     screens: VisualizerScreens,
+}
+
+/// The `[card]` table: the floating track card.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TrackCard {
+    pub shown: bool,
+    /// Its left and top in the window, negative until the listener moved it.
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// Whether it shows the lyrics rather than the visualizer.
+    pub lyrics: bool,
+    /// The visualizer's style on the card.
+    #[serde(with = "style_name")]
+    pub style: ui::VisualizerStyle,
+}
+
+impl Default for TrackCard {
+    fn default() -> Self {
+        Self {
+            shown: false,
+            x: -1.,
+            y: -1.,
+            width: 320.,
+            height: 220.,
+            lyrics: false,
+            style: ui::VisualizerStyle::Mirror,
+        }
+    }
+}
+
+/// A visualizer style saved by its settings name.
+mod style_name {
+    use serde::{Deserialize as _, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(style: &ui::VisualizerStyle, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(style.id())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<ui::VisualizerStyle, D::Error> {
+        Ok(ui::VisualizerStyle::from_id(&String::deserialize(from)?))
+    }
 }
 
 /// The `[playback]` table: how tracks play.
@@ -3654,6 +3699,17 @@ impl AppSettings {
             self.values.visualizer.style = style.id().to_owned();
         }
         self.schedule_save(cx);
+    }
+
+    pub fn track_card(&self) -> TrackCard {
+        self.values.card
+    }
+
+    pub fn set_track_card(&mut self, card: TrackCard, cx: &mut Context<Self>) {
+        if self.values.card != card {
+            self.values.card = card;
+            self.schedule_save(cx);
+        }
     }
 
     pub fn set_visualizer_absolute(&mut self, absolute: bool, cx: &mut Context<Self>) {

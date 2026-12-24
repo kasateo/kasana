@@ -1166,6 +1166,7 @@ internal fun KasanaMainContent(state: KasanaAppState) {
                         activeDownloadCount = state.activeDownloads.size,
                         hasSignedInAccount = state.isOnlineAuthorized,
                         onAccountClick = { state.showAccountScreen = true },
+                        providerPicture = state.providerSessions[state.activeProvider.slug]?.avatarUrl,
                         onDownloadsClick = { state.showDownloadsManager = true },
                         onRefreshClick = {
                             if (state.isRemoteMode) {
