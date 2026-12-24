@@ -1,8 +1,8 @@
 name: android
 
 # Builds one APK for every ABI, on demand. Run it from the Actions tab, or push to the android-build
-# branch. When the version's release exists, the APK is attached to it. Without the
-# KASANA_KEYSTORE_* secrets it is signed with a debug key kept in the Actions cache.
+# branch. With the KASANA_KEYSTORE_* secrets the APK is attached to the version's
+# release. Without them it is signed with a debug key kept in the Actions cache and not attached.
 on:
   workflow_dispatch:
   push:
@@ -94,6 +94,7 @@ jobs:
             -PkasanaVersionCode=$((major * 10000 + minor * 100 + patch)) 2>&1 | tee "$RUNNER_TEMP/build.log"
           mkdir dist
           cp android/app/build/outputs/apk/*/*.apk "dist/Kasana-$version-android.apk"
+          echo "::notice title=apk key::$([ -n "$KS_B64" ] && echo "repository key" || echo "cached key, not attached")"
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           echo "::notice title=apk signer::$("$signer" verify --print-certs dist/*.apk | grep -m1 SHA-256)"
 
@@ -110,7 +111,9 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
+      # A phone only updates over the same key, so a throwaway one never reaches a release.
       - name: attach to the release
+        if: env.KS_B64 != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
