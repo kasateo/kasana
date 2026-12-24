@@ -276,9 +276,15 @@ impl FloatingCard {
                     .icon("icons/refresh-cw.svg")
                     .tooltip("track-card-style")
                     .on_click(cx.listener(|this, _, _, cx| {
+                        let playback = this.playback.read(cx);
+                        let next = after(playback.visualizer_style(cx));
+                        let song = playback.shown_track(cx).and_then(|track| track.id);
                         this.settings.update(cx, |settings, cx| {
-                            let next = after(settings.visualizer_style());
-                            settings.set_visualizer_style(next, cx);
+                            // a song with a visualizer of its own keeps to its own
+                            match song.filter(|id| settings.song_visualizer_style(id).is_some()) {
+                                Some(id) => settings.set_song_visualizer_style(id, Some(next), cx),
+                                None => settings.set_visualizer_style(next, cx),
+                            }
                         });
                     })),
             )
@@ -463,7 +469,7 @@ impl Render for FloatingCard {
             .filter(|_| card.shown && card.on_top == alone);
         let settings = self.settings.read(cx);
         let lyrics = card.lyrics && settings.lyrics_enabled();
-        let style = settings.visualizer_style();
+        let style = self.playback.read(cx).visualizer_style(cx);
         let tuning = settings.visualizer_tuning(style);
         let visible = style.shown() && (!lyrics || card.behind);
         let flowing = card.backdrop != CardBackdrop::Theme;

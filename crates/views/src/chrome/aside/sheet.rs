@@ -17,8 +17,8 @@ use gpui::{
 use i18n::t;
 use music::{LyricsAttribution, LyricsHit, LyricsLine, TrackId};
 use state::{
-    AppSettings, Lyrics, LyricsState, Network, Playback, PlaybackState, Queue, RomanizationScripts,
-    Kasana,
+    AppSettings, BOUNCE_LIFT, Kasana, Lyrics, LyricsState, Network, Playback, PlaybackState, Pop,
+    Queue, RomanizationScripts,
 };
 use ui::{
     Button, Label, Motion, Scrollbar, Scroller, Springs, Text, ease_out_cubic,
@@ -40,7 +40,7 @@ use super::verse::{
     lyric_row_count, lyrics_frame_scale, lyrics_parts, lyrics_wrap_rows, own_sung_end, pace_limit,
     plain_lyrics, primary_karaoke_visible, progress_between, ramp, reads_right_to_left,
     romanized_lyrics_lane, secondary_lyrics_lane, selected_romanization, stepped, stepped_size,
-    sung_line, verse_gap, verse_sizes, wordless, Pop, BOUNCE_LIFT,
+    sung_line, verse_gap, verse_sizes, wordless,
 };
 use super::words::{WordViews, Words};
 use super::{PanelFrame, PanelHeader};
@@ -937,7 +937,7 @@ impl LyricsSheet {
             false => {}
         }
 
-        let popping = Pop::of(self.settings.read(cx).lyrics_style());
+        let popping = Pop::of(self.playback.read(cx).lyrics_style(cx));
         let verse_pad = verse * VERSE_SIDE_PADDING;
         let sheet_padding = theme.metrics.pad * 0.75;
         let wrap_size = active_verse_size(verse);

@@ -38,6 +38,7 @@ mod pins;
 mod playback;
 mod playlist_pages;
 mod portraits;
+mod pop;
 mod potoken;
 mod profile;
 mod queue;
@@ -116,6 +117,7 @@ pub use outputs::Outputs;
 pub use overload::OutputLevel;
 pub use panels::{Item, Panels, Slot, Variant};
 pub use pins::{PinSort, Pins, pinned_item, pinned_track, station_pin};
+pub use pop::{BOUNCE_LIFT, Pop};
 pub use playback::{
     AbLoop, Origin, Playback, PlaybackState, PositionTick, Sleep, Unreachable, VOLUME_STEP, Whence,
 };

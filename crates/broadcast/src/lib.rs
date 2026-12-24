@@ -15,7 +15,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-pub use wire::{Accent, Align, Art, Face, Line, Look, Panel, Song, Style, Vertical, Word};
+pub use wire::{Accent, Align, Art, Face, Line, Look, Panel, Pop, Song, Style, Vertical, Word};
 
 /// Where the page is served unless the listener picked another port.
 pub const PORT: u16 = 47_811;

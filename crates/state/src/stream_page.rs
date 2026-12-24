@@ -12,6 +12,7 @@ use i18n::t;
 use music::{CoverSize, LyricsLine, Track, TrackId};
 
 use crate::playback::PlaybackEvent;
+use crate::pop::Pop;
 use crate::settings::StreamSettings;
 use crate::{
     AppSettings, Io, Lyrics, LyricsState, Playback, PlaybackState, Session, Shelf, join, mosaic,
@@ -195,7 +196,7 @@ impl StreamPage {
         let started = self.state != StreamState::Off;
         if wanted == self.follows && started == wanted.page {
             // the language may have changed, which the page speaks too
-            self.dress();
+            self.dress(cx);
             return;
         }
         let moved = wanted.port != self.follows.port;
@@ -207,7 +208,7 @@ impl StreamPage {
             self.start(cx);
         }
         self.watch(cx);
-        self.dress();
+        self.dress(cx);
         self.tell(cx);
         cx.notify();
     }
@@ -252,7 +253,7 @@ impl StreamPage {
                         this.server = Some(server);
                         this.state = StreamState::On;
                         this.forget();
-                        this.dress();
+                        this.dress(cx);
                         this.tell(cx);
                     }
                     Err(error) => {
@@ -304,7 +305,7 @@ impl StreamPage {
     }
 
     /// Tells the page how to look, when that changed.
-    fn dress(&mut self) {
+    fn dress(&mut self, cx: &App) {
         let Some(server) = &self.server else {
             return;
         };
@@ -327,6 +328,11 @@ impl StreamPage {
             border: chosen.border,
             motion: chosen.motion,
             lyrics: chosen.lyrics,
+            pop: Pop::of(self.playback.read(cx).lyrics_style(cx)).map(|pop| broadcast::Pop {
+                length: pop.secs() * 1000.,
+                smooth: pop.smooth(),
+                keys: pop.keys(),
+            }),
             hides: chosen.hides,
             language: i18n::language().id().to_owned(),
             idle: t!("stream-idle").to_string(),
@@ -357,6 +363,8 @@ impl StreamPage {
                 }
                 self.lines = None;
                 self.told = None;
+                // the song may have a lyrics style of its own
+                self.dress(cx);
             }
             self.shown = Some(shown.clone());
             self.paint(shown.as_ref(), cx);

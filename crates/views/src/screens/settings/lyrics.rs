@@ -396,24 +396,10 @@ impl SettingsView {
 
     pub(super) fn lyrics_style_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.settings.read(cx).lyrics_style();
-        let name = |style: state::LyricsStyle| match style {
-            state::LyricsStyle::AppleMusic => t!("settings-lyrics-style-apple"),
-            state::LyricsStyle::Bounce => t!("settings-lyrics-style-bounce"),
-            state::LyricsStyle::Ripple => t!("settings-lyrics-style-ripple"),
-            state::LyricsStyle::Spring => t!("settings-lyrics-style-spring"),
-            state::LyricsStyle::Glow => t!("settings-lyrics-style-glow"),
-            state::LyricsStyle::Snap => t!("settings-lyrics-style-snap"),
-            state::LyricsStyle::Pulse => t!("settings-lyrics-style-pulse"),
-            state::LyricsStyle::Float => t!("settings-lyrics-style-float"),
-            state::LyricsStyle::Jelly => t!("settings-lyrics-style-jelly"),
-            state::LyricsStyle::Flash => t!("settings-lyrics-style-flash"),
-            state::LyricsStyle::Heartbeat => t!("settings-lyrics-style-heartbeat"),
-            state::LyricsStyle::Drop => t!("settings-lyrics-style-drop"),
-        };
-        let picker = Picker::new("lyrics-style", &self.popovers, name(chosen))
+        let picker = Picker::new("lyrics-style", &self.popovers, chosen.label())
             .width(Picker::NARROW)
             .items(state::LyricsStyle::ALL.map(|style| {
-                MenuItem::new(style.id(), name(style))
+                MenuItem::new(style.id(), style.label())
                     .selected(style == chosen)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.settings

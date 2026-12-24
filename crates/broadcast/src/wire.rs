@@ -229,12 +229,25 @@ pub struct Look {
     pub motion: bool,
     /// Whether a line of lyrics is shown besides the song. The karaoke shows them anyway.
     pub lyrics: bool,
+    /// How each letter moves as it is sung, or `None` for words that only rise and fill.
+    pub pop: Option<Pop>,
     /// Whether the page empties while the song is paused.
     pub hides: bool,
     /// The language of the listener, for the page.
     pub language: String,
     /// What the preview says while nothing plays, in that language.
     pub idle: String,
+}
+
+/// The way a letter moves as it is sung.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Pop {
+    /// How long one letter takes, in milliseconds.
+    pub length: f32,
+    /// Whether the keyframes are joined by an ease rather than straight lines.
+    pub smooth: bool,
+    /// The progress, the height above the line in ems, the scale and the glow of each keyframe.
+    pub keys: &'static [(f32, f32, f32, f32)],
 }
 
 /// The song on show.

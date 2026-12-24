@@ -10,17 +10,20 @@ menu-save-library = Library
 menu-add-to-library = Add to Favorites
 menu-remove-from-library = Remove from Favorites
 menu-remove-tracks-from-playlist = { $count ->
-    [one] Remove { $count } track from playlist
-   *[other] Remove { $count } tracks from playlist
+    [one] Remove { $count } song from playlist
+   *[other] Remove { $count } songs from playlist
 }
 menu-remove-tracks-from-history = { $count ->
-    [one] Remove { $count } track from history
-   *[other] Remove { $count } tracks from history
+    [one] Remove { $count } song from history
+   *[other] Remove { $count } songs from history
 }
 menu-download = Download
 menu-remove-download = Remove download
 menu-downloading = Downloading. Click to stop
 menu-start-radio = Start radio
+menu-song-lyrics-style = Lyrics style
+menu-song-visualizer = Visualizer
+menu-style-usual = As in Settings
 menu-repost = Repost
 menu-unrepost = Remove repost
 menu-go-to-album = Go to album
@@ -50,28 +53,28 @@ menu-copy-link-none = This has no link to share
 menu-copy-link-local = Local artists and playlists have no link
 menu-play-next = { $count ->
     [1] Play next
-    [one] Play { $count } track next
-   *[other] Play { $count } tracks next
+    [one] Play { $count } song next
+   *[other] Play { $count } songs next
 }
 menu-add-to-queue = { $count ->
     [1] Add to queue
-    [one] Add { $count } track to queue
-   *[other] Add { $count } tracks to queue
+    [one] Add { $count } song to queue
+   *[other] Add { $count } songs to queue
 }
 menu-play-last = { $count ->
     [1] Play last
-    [one] Play { $count } track last
-   *[other] Play { $count } tracks last
+    [one] Play { $count } song last
+   *[other] Play { $count } songs last
 }
 menu-delete-track-files = { $count ->
-    [1] Delete track file
-    [one] Delete { $count } track file
-   *[other] Delete { $count } track files
+    [1] Delete song file
+    [one] Delete { $count } song file
+   *[other] Delete { $count } song files
 }
 menu-add-to-playlist = { $count ->
     [1] Add to playlist
-    [one] Add { $count } track to playlist
-   *[other] Add { $count } tracks to playlist
+    [one] Add { $count } song to playlist
+   *[other] Add { $count } songs to playlist
 }
 
 # smart rules
@@ -138,7 +141,7 @@ folder-rename-title = Rename folder
 folder-delete-title = Delete folder
 folder-delete-confirm = Delete “{ $name }”? The playlists in it stay in your library.
 playlist-again-title = Add it again?
-playlist-again-confirm = This track is already in “{ $name }”. Add another copy?
+playlist-again-confirm = This song is already in “{ $name }”. Add another copy?
 playlist-again-add = Add again
 
 # station editor
@@ -177,13 +180,13 @@ cover-zoom-fit = Fit to window
 cover-copy-address = Copy image address
 
 # confirm
-confirm-delete-track-files-title = Delete track files?
+confirm-delete-track-files-title = Delete song files?
 confirm-delete-track-files = { $count ->
     [one] The file will be permanently deleted from disk. This cannot be undone.
    *[other] The { $count } files will be permanently deleted from disk. This cannot be undone.
     }
 confirm-uninstall-widevine-title = Uninstall the Widevine module?
-confirm-uninstall-widevine = Kasana deletes the copy it downloaded from Google. Apple Music tracks and label releases on SoundCloud stop playing until it is downloaded again.
+confirm-uninstall-widevine = Kasana deletes the copy it downloaded from Google. Apple Music songs and label releases on SoundCloud stop playing until it is downloaded again.
 confirm-remove-soloist-title = Remove Soloist?
 confirm-remove-soloist = Kasana deletes the Soloist program, your API key and its sign-in. Spotify goes back to the built-in player.
 confirm-remove-downloads-title = Remove all downloads?

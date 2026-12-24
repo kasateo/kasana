@@ -1102,6 +1102,28 @@ impl Playback {
         }
     }
 
+    /// How the lyrics of the song on show move: its own style, else the one in Settings.
+    pub fn lyrics_style(&self, cx: &App) -> crate::LyricsStyle {
+        let settings = self.settings.read(cx);
+        self.of_shown_song(cx, |song| settings.song_lyrics_style(song))
+            .unwrap_or_else(|| settings.lyrics_style())
+    }
+
+    /// The visualizer of the song on show: its own, else the one in Settings.
+    pub fn visualizer_style(&self, cx: &App) -> ui::VisualizerStyle {
+        let settings = self.settings.read(cx);
+        self.of_shown_song(cx, |song| settings.song_visualizer_style(song))
+            .unwrap_or_else(|| settings.visualizer_style())
+    }
+
+    /// What `read` finds for the song on show, without copying this app's own track.
+    fn of_shown_song<T>(&self, cx: &App, read: impl FnOnce(&TrackId) -> Option<T>) -> Option<T> {
+        match self.steering(cx) {
+            Some(_) => read(self.shown_track(cx)?.id.as_ref()?),
+            None => read(self.track.as_ref()?.id.as_ref()?),
+        }
+    }
+
     /// Whether [`Self::shown_track`] has a track, without copying it.
     /// How the shown track is listened to, the other device's while one is steered, without
     /// copying this app's own track out.

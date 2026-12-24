@@ -34,7 +34,7 @@ use gpui::{
     WindowBounds, point, px, size,
 };
 use lyrics::LOCAL;
-use music::{Codec, Quality, Transcode, WritingSystem};
+use music::{Codec, Quality, TrackId, Transcode, WritingSystem};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -923,6 +923,24 @@ impl LyricsStyle {
         }
     }
 
+    /// The name of the style in the listener's language.
+    pub fn label(self) -> gpui::SharedString {
+        match self {
+            Self::AppleMusic => i18n::t!("settings-lyrics-style-apple"),
+            Self::Bounce => i18n::t!("settings-lyrics-style-bounce"),
+            Self::Ripple => i18n::t!("settings-lyrics-style-ripple"),
+            Self::Spring => i18n::t!("settings-lyrics-style-spring"),
+            Self::Glow => i18n::t!("settings-lyrics-style-glow"),
+            Self::Snap => i18n::t!("settings-lyrics-style-snap"),
+            Self::Pulse => i18n::t!("settings-lyrics-style-pulse"),
+            Self::Float => i18n::t!("settings-lyrics-style-float"),
+            Self::Jelly => i18n::t!("settings-lyrics-style-jelly"),
+            Self::Flash => i18n::t!("settings-lyrics-style-flash"),
+            Self::Heartbeat => i18n::t!("settings-lyrics-style-heartbeat"),
+            Self::Drop => i18n::t!("settings-lyrics-style-drop"),
+        }
+    }
+
     /// Whether each letter pops as it is sung, instead of long syllables swelling.
     pub fn pops(self) -> bool {
         self != Self::AppleMusic
@@ -1538,6 +1556,17 @@ pub enum FilterValue {
     Range(f32, f32),
 }
 
+/// What one song looks like in place of what Settings say, each by its id and `None` where the
+/// song follows them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct SongLook {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lyrics: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visualizer: Option<String>,
+}
+
 /// Everything `state.sqlite` holds under the `runtime` key: values the app changes on its own
 /// while running, so saving them never rewrites `settings.toml`.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1573,6 +1602,8 @@ struct StateValues {
     mini_player: Option<Frame>,
     /// Where the track card stands while it has a window of its own.
     card_window: Option<Frame>,
+    /// The songs that have a look of their own.
+    song_looks: HashMap<TrackId, SongLook>,
     system_theme: String,
     /// The variant last chosen in each theme family, by family id.
     theme_variants: HashMap<String, String>,
@@ -1620,6 +1651,7 @@ impl Default for StateValues {
             window: None,
             mini_player: None,
             card_window: None,
+            song_looks: HashMap::new(),
             system_theme: ThemeKind::Dark.id().to_owned(),
             theme_variants: HashMap::new(),
             picks: Vec::new(),
@@ -3154,6 +3186,58 @@ impl AppSettings {
     pub fn set_lyrics_style(&mut self, style: LyricsStyle, cx: &mut Context<Self>) {
         self.values.lyrics.style = style.id().to_owned();
         self.schedule_save(cx);
+    }
+
+    /// The lyrics style chosen for `song` alone, `None` while it follows [`Self::lyrics_style`].
+    pub fn song_lyrics_style(&self, song: &TrackId) -> Option<LyricsStyle> {
+        let look = self.state.song_looks.get(song)?;
+        look.lyrics.as_deref().map(LyricsStyle::from_id)
+    }
+
+    /// The visualizer chosen for `song` alone, `None` while it follows
+    /// [`Self::visualizer_style`].
+    pub fn song_visualizer_style(&self, song: &TrackId) -> Option<ui::VisualizerStyle> {
+        let look = self.state.song_looks.get(song)?;
+        look.visualizer
+            .as_deref()
+            .map(ui::VisualizerStyle::from_id)
+    }
+
+    /// Gives `song` a lyrics style of its own, or has it follow Settings again.
+    pub fn set_song_lyrics_style(
+        &mut self,
+        song: TrackId,
+        style: Option<LyricsStyle>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = style.map(|style| style.id().to_owned());
+        self.change_song_look(song, |look| look.lyrics = id, cx);
+    }
+
+    /// Gives `song` a visualizer of its own, or has it follow Settings again.
+    pub fn set_song_visualizer_style(
+        &mut self,
+        song: TrackId,
+        style: Option<ui::VisualizerStyle>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = style.map(|style| style.id().to_owned());
+        self.change_song_look(song, |look| look.visualizer = id, cx);
+    }
+
+    /// A song left with nothing of its own is forgotten, so the state never fills with them.
+    fn change_song_look(
+        &mut self,
+        song: TrackId,
+        change: impl FnOnce(&mut SongLook),
+        cx: &mut Context<Self>,
+    ) {
+        let mut look = self.state.song_looks.remove(&song).unwrap_or_default();
+        change(&mut look);
+        if look != SongLook::default() {
+            self.state.song_looks.insert(song, look);
+        }
+        self.schedule_state_save(cx);
     }
 
     pub fn set_scroll_plain_lyrics(&mut self, scroll: bool, cx: &mut Context<Self>) {
@@ -5176,12 +5260,20 @@ mod tests {
             provider: Some("youtube".to_owned()),
             sidebar_right_open: true,
             pinned: vec![held("spotify", "album")],
+            song_looks: HashMap::from([(
+                TrackId::Local("C:/music/night drive.flac".into()),
+                SongLook {
+                    lyrics: Some("bounce".to_owned()),
+                    visualizer: None,
+                },
+            )]),
             ..StateValues::default()
         };
 
         store.save(&state).expect("state saves");
         let loaded = store.load().expect("state loads").expect("state exists");
 
+        assert_eq!(loaded.song_looks, state.song_looks);
         assert_eq!(loaded.volume, 0.2);
         assert_eq!(loaded.provider.as_deref(), Some("youtube"));
         assert!(loaded.sidebar_right_open);

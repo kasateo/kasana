@@ -2022,7 +2022,7 @@ impl Render for FullscreenView {
         };
         let lift = settle((far - side) / 2.);
 
-        let style = self.settings.read(cx).visualizer_style();
+        let style = self.playback.read(cx).visualizer_style(cx);
         let visualizer_on = self
             .settings
             .read(cx)

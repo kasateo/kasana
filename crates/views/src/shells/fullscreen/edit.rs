@@ -454,7 +454,7 @@ impl FullscreenView {
                     return editing.then(|| placeholder(w, h, t!("fs-edit-visualizer-idle"), cx));
                 }
                 let settings = self.settings.read(cx);
-                let style = settings.visualizer_style();
+                let style = self.playback.read(cx).visualizer_style(cx);
                 let tuning = settings.visualizer_tuning(style);
                 let tint = match crate::shared::ambient::shown(cx) {
                     true => theme.tint.map(|tint| theme.primary_of(tint)),
@@ -581,7 +581,7 @@ impl FullscreenView {
     /// style is chosen and this device plays.
     pub(super) fn free_spectrum(&self, layout: &FullscreenLayout, cx: &App) -> bool {
         layout.visible(FsElement::Visualizer)
-            && self.settings.read(cx).visualizer_style().shown()
+            && self.playback.read(cx).visualizer_style(cx).shown()
             && self.playback.read(cx).steered(cx).is_none()
     }
 

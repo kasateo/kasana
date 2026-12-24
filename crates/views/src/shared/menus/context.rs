@@ -14,12 +14,12 @@ use music::{
 };
 use router::{Destination, navigate};
 use state::{
-    Addition, Collection, Detail, History, Library, Origin, Playback, Progress, QueuePlacement,
-    Shelf, Kasana,
+    Addition, Collection, Detail, History, Kasana, Library, LyricsStyle, Origin, Playback,
+    Progress, QueuePlacement, Shelf,
 };
 use ui::{
     ActiveTheme as _, ArrowRing, Button, Hint, Menu, MenuItem, MenuPress, MenuSearch, Perch, Pin,
-    PinKind, Scrollbar, SubmenuState,
+    PinKind, Scrollbar, SubmenuState, VisualizerStyle,
 };
 
 use crate::shared::blend::LOCAL_MARK;
@@ -124,6 +124,8 @@ pub(crate) struct ItemMenu {
     /// The Move to folder submenu of a playlist or folder.
     folder_submenu: SubmenuState,
     artist_submenu: SubmenuState,
+    lyrics_submenu: SubmenuState,
+    visualizer_submenu: SubmenuState,
     /// The Copy link submenu of a song, with its universal link and its provider link.
     link_submenu: SubmenuState,
     /// The scrollbar of the one long submenu a menu holds, the playlists of a track or the
@@ -139,6 +141,8 @@ impl ItemMenu {
             playlist_submenu: SubmenuState::default(),
             folder_submenu: SubmenuState::default(),
             artist_submenu: SubmenuState::default(),
+            lyrics_submenu: SubmenuState::default(),
+            visualizer_submenu: SubmenuState::default(),
             link_submenu: SubmenuState::default(),
             playlist_scrollbar,
             playlist_search: MenuSearch::new("menu-search-playlists", cx),
@@ -152,6 +156,8 @@ impl ItemMenu {
         self.playlist_search.reset();
         self.folder_search.reset();
         self.artist_submenu.reset();
+        self.lyrics_submenu.reset();
+        self.visualizer_submenu.reset();
         self.link_submenu.reset();
         self.playlist_scrollbar
             .read(cx)
@@ -397,6 +403,70 @@ impl ItemMenu {
         self.link_submenu.clone()
     }
 
+    /// The two items that give one song a lyrics style and a visualizer of its own. Their menus
+    /// stay open, so the listener can look through the styles while the song plays.
+    fn song_looks(&self, song: &TrackId, cx: &App) -> [MenuItem; 2] {
+        let settings = Kasana::global(cx).settings.clone();
+        let (lyrics, visualizer) = {
+            let settings = settings.read(cx);
+            (
+                settings.song_lyrics_style(song),
+                settings.song_visualizer_style(song),
+            )
+        };
+        let row = |id: &'static str, label, chosen: bool| {
+            MenuItem::new(id, label).selected(chosen).stays_open()
+        };
+        let styles = std::iter::once(None)
+            .chain(LyricsStyle::ALL.map(Some))
+            .map(|style| {
+                let (settings, song) = (settings.clone(), song.clone());
+                row(
+                    style.map_or("usual", LyricsStyle::id),
+                    style.map_or_else(|| t!("menu-style-usual"), LyricsStyle::label),
+                    style == lyrics,
+                )
+                .on_click(move |_, _, cx| {
+                    settings.update(cx, |settings, cx| {
+                        settings.set_song_lyrics_style(song.clone(), style, cx)
+                    });
+                })
+            });
+        let visualizers = std::iter::once(None)
+            .chain(VisualizerStyle::ALL.map(Some))
+            .map(|style| {
+                let (settings, song) = (settings.clone(), song.clone());
+                row(
+                    style.map_or("usual", VisualizerStyle::id),
+                    style.map_or_else(|| t!("menu-style-usual"), VisualizerStyle::label),
+                    style == visualizer,
+                )
+                .on_click(move |_, _, cx| {
+                    settings.update(cx, |settings, cx| {
+                        settings.set_song_visualizer_style(song.clone(), style, cx)
+                    });
+                })
+            });
+        [
+            MenuItem::new("song-lyrics-style", t!("menu-song-lyrics-style"))
+                .icon("icons/mic-vocal.svg")
+                .submenu(
+                    Menu::new("song-lyrics-style-submenu")
+                        .w(SUBMENU_WIDTH)
+                        .items(styles),
+                    self.lyrics_submenu.clone(),
+                ),
+            MenuItem::new("song-visualizer", t!("menu-song-visualizer"))
+                .icon("icons/audio-lines.svg")
+                .submenu(
+                    Menu::new("song-visualizer-submenu")
+                        .w(SUBMENU_WIDTH)
+                        .items(visualizers),
+                    self.visualizer_submenu.clone(),
+                ),
+        ]
+    }
+
     fn build(
         &self,
         tracks: &[Track],
@@ -534,6 +604,14 @@ impl ItemMenu {
                 })
         });
 
+        let looks = track
+            .id
+            .as_ref()
+            .filter(|_| !many)
+            .map(|id| self.song_looks(id, cx))
+            .into_iter()
+            .flatten();
+
         let pinnable = (!many).then(|| track.pin()).flatten();
         let edit = (!many && imported).then(|| {
             let track = track.clone();
@@ -610,6 +688,7 @@ impl ItemMenu {
                     .chain(repost)
                     .collect(),
                 vec![next, queue, last],
+                looks.collect(),
                 album.into_iter().chain(artist).chain(radio).collect(),
                 details
                     .into_iter()
