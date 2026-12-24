@@ -212,11 +212,11 @@ column-plays = Plays
 column-name = Name
 column-owner = Owner
 column-year = Year
-column-tracks = Tracks
+column-tracks = Songs
 
 # filters
 filter-history = Filter listening history
-history-empty = Tracks you play will appear here.
+history-empty = Songs you play will appear here.
 history-not-loaded = Listening history could not be loaded.
 filter-stations = Filter radio stations
 stations-empty = Add a station by its stream address, or import a playlist of stations.
@@ -225,11 +225,11 @@ history-clear = Clear history
 history-clear-title = Clear listening history
 history-clear-confirm = Every play is removed from this device. This cannot be undone.
 filter-library = Filter your library
-filter-album = Filter album tracks
+filter-album = Filter album songs
 filter-reset = Reset filters
 filter-duration = Duration
 filter-year = Year
-filter-tracks = Tracks
+filter-tracks = Songs
 filter-hide-explicit = Hide explicit
 filter-favorites = Favorites only
 filter-downloaded = Downloaded
@@ -291,8 +291,8 @@ count-releases =
     }
 count-tracks =
     { $count ->
-        [one] { $count } track
-       *[other] { $count } tracks
+        [one] { $count } song
+       *[other] { $count } songs
     }
 count-stations =
     { $count ->

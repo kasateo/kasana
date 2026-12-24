@@ -1166,7 +1166,7 @@ pub(crate) fn soundcloud_stream(
     let body = soundcloud_call_json(data_dir, Method::GET, &track_url, None)?;
     if !is_playable_track(&body) {
         return Err(KasanaError::Network {
-            reason: "SoundCloud track is not streamable".to_string(),
+            reason: "SoundCloud song is not streamable".to_string(),
         });
     }
     let transcodings = body
@@ -1243,7 +1243,7 @@ pub(crate) fn soundcloud_add_track_to_playlist(
     track_id: &str,
 ) -> Result<(), KasanaError> {
     let target_id: u64 = track_id.parse().map_err(|_| KasanaError::Parse {
-        reason: "invalid SoundCloud track id".to_string(),
+        reason: "invalid SoundCloud song id".to_string(),
     })?;
     let url = format!("{SC_API}/playlists/{playlist_id}");
     let existing = soundcloud_call_json(data_dir, Method::GET, &url, None)?;

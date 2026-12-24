@@ -421,7 +421,7 @@ private val eq_en_US = EqStrings(
     visualizerWave = "Wave",
     visualizerBoth = "Bars and wave",
     normalisationTitle = "Normalize loudness",
-    normalisationDetail = "Keeps tracks at a consistent volume",
+    normalisationDetail = "Keeps songs at a consistent volume",
     notConnected = "Not connected",
 )
 

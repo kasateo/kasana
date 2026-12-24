@@ -138,7 +138,7 @@ album-similar-artists = Similar artists
 album-label = ℗ { $label }
 album-disc = Disc { $number }
 album-disc-work = Disc { $number } · { $work }
-album-other-tracks = Other tracks
+album-other-tracks = Other songs
 
 # user profile page
 user-eyebrow = Profile
@@ -269,8 +269,8 @@ tags-artist = Artist
 tags-artists = Artists
 tags-add-artist = Add an artist
 tags-remove-artist = Remove this artist
-tags-track = Track number
-tags-track-total = Tracks on release
+tags-track = Song number
+tags-track-total = Songs on release
 tags-disc = Disc number
 tags-disc-total = Discs in release
 tags-album = Album

@@ -217,7 +217,7 @@ fn show_queue(queue: &wire::QueueSnapshot) -> String {
     }
     if queue.truncated {
         lines.push(format!(
-            "(only the {} most recent previous and next upcoming tracks are shown)",
+            "(only the {} most recent previous and next upcoming songs are shown)",
             wire::QUEUE_LIMIT
         ));
     }
@@ -325,7 +325,7 @@ fn describe(failure: &Failure) -> String {
         Failure::Unsupported => "this command is not supported yet".to_owned(),
         Failure::SignedOut => "no provider is signed in".to_owned(),
         Failure::NoCurrentTrack => "there is no current track".to_owned(),
-        Failure::MissingTrackId => "the current track has no provider id".to_owned(),
+        Failure::MissingTrackId => "the current song has no provider id".to_owned(),
         Failure::OtherProvider { link, current } => {
             format!("the link is for {link}, but {current} is the current provider")
         }
@@ -339,7 +339,7 @@ fn describe(failure: &Failure) -> String {
         Failure::SignInFailed(name) => format!("{name} did not sign in"),
         Failure::Busy => "Kasana is busy; try again in a moment".to_owned(),
         Failure::FavoriteUpdateFailed => {
-            "could not update the current track's favorite state".to_owned()
+            "could not update the current song's favorite state".to_owned()
         }
         Failure::NothingFound(query) => format!("nothing found for '{query}'"),
         Failure::SteeredReadOnly => {
@@ -347,7 +347,7 @@ fn describe(failure: &Failure) -> String {
         }
         Failure::AccountChanged => "the account changed while the command was waiting".to_owned(),
         Failure::ReadOnlyPlaylist => {
-            "the provider picks this playlist's tracks, so they cannot be changed".to_owned()
+            "the provider picks this playlist's songs, so they cannot be changed".to_owned()
         }
         Failure::UnknownQueueEntry(uid) => format!("no upcoming queue row with id '{uid}'"),
     }

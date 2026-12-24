@@ -7,7 +7,7 @@ toast-playlist-reorder-unsupported = This service doesn't let Kasana change a pl
 toast-playlist-reorder-ruled = This playlist is sorted by its rules. Change the sort in Smart rules
 toast-playlist-ruled = This playlist picks its own songs from its rules
 toast-playlist-deleted = Playlist deleted
-toast-local-delete-failed = Some track files could not be deleted
+toast-local-delete-failed = Some song files could not be deleted
 toast-playlist-added = Playlist added to your library
 toast-playlist-removed = Playlist removed from your library
 toast-playlist-visibility = Playlist visibility changed
@@ -21,7 +21,7 @@ toast-track-moved = Moved to { $name }
 toast-track-removed-unnamed = Removed from the playlist
 toast-playlist-failed = That change could not be saved
 toast-playlist-busy = Another change is still running
-toast-playlist-load-before-removing = Load the full playlist before removing tracks
+toast-playlist-load-before-removing = Load the full playlist before removing songs
 toast-playlist-signed-out = Sign in to change playlists
 toast-guest-refused = Sign in to your { $name } account to do that
 toast-playlist-imported = Imported { $name }
@@ -50,22 +50,22 @@ toast-queue-failed = That could not be added to the queue
 toast-transfer-failed = Could not play on that device
 toast-queue-local-elsewhere = Local files cannot be queued on another device
 toast-queued-tracks = { $count ->
-    [one] { $count } track added to the queue
-   *[other] { $count } tracks added to the queue
+    [one] { $count } song added to the queue
+   *[other] { $count } songs added to the queue
 }
 toast-next-tracks = { $count ->
-    [one] { $count } track plays next
-   *[other] { $count } tracks play next
+    [one] { $count } song plays next
+   *[other] { $count } songs play next
 }
 toast-last-tracks = { $count ->
-    [one] { $count } track plays last
-   *[other] { $count } tracks play last
+    [one] { $count } song plays last
+   *[other] { $count } songs play last
 }
 toast-queue-cleared = Queue cleared
 toast-queue-removed-track = Removed { $name } from the queue
 toast-queue-removed-tracks = { $count ->
-    [one] Removed { $count } track from the queue
-   *[other] Removed { $count } tracks from the queue
+    [one] Removed { $count } song from the queue
+   *[other] Removed { $count } songs from the queue
 }
 toast-queue-no-duplicates = No repeated songs in the queue
 toast-queue-deduped = { $count ->
@@ -74,7 +74,7 @@ toast-queue-deduped = { $count ->
 }
 toast-sleep-ended = Sleep timer ended
 toast-sleep-off = Sleep timer off
-toast-sleep-end-of-track = Sleep timer set to the end of this track
+toast-sleep-end-of-track = Sleep timer set to the end of this song
 toast-sleep-set = Sleep timer set to { $count } minutes
 toast-ab-a = Loop start marked, press again to mark its end
 toast-ab-on = Looping between the two marks
@@ -84,7 +84,7 @@ toast-reposted = Reposted to your followers
 toast-repost-removed = Repost removed
 toast-repost-failed = Could not change the repost
 toast-comment-delete-failed = Could not delete the comment
-toast-similar-failed = Could not find tracks similar to { $name }
+toast-similar-failed = Could not find songs similar to { $name }
 toast-open-failed = Could not open { $name }
 toast-open-unsupported = { $name } is not an audio file Kasana can play
 toast-open-all-failed = { $count ->
@@ -107,9 +107,9 @@ toast-sign-in = Sign in
 toast-track-unplayable = { $name } could not be played
 toast-track-unavailable = { $name } is not available to stream
 toast-nothing-available = None of these songs are available to stream
-toast-playback-stopped = Playback stopped after several tracks in a row could not be played
+toast-playback-stopped = Playback stopped after several songs in a row could not be played
 toast-track-timed-out = { $name } timed out. Check your connection
-toast-playback-timed-out = Playback stopped after several tracks in a row could not be played. The last one timed out, so check your connection
+toast-playback-timed-out = Playback stopped after several songs in a row could not be played. The last one timed out, so check your connection
 toast-widevine-failed = Playback failed
 toast-widevine-borrowed = Try updating Widevine
 toast-throttled = { $name } is limiting playback for now. Trying again in a moment
@@ -207,7 +207,7 @@ toast-offline-unsupported = { $name } plays downloads only when online.
 toast-offline-mode = You are offline. Go online to stream this song.
 offline-title = You are offline.
 offline-go-online = Go online
-toast-download-failed = Could not list the tracks to download.
+toast-download-failed = Could not list the songs to download.
 toast-download-started = Started downloading { $name }
 toast-downloads-started = { $count ->
     [one] Started downloading { $count } song
@@ -215,8 +215,8 @@ toast-downloads-started = { $count ->
 }
 toast-download-cancelled = Cancelled downloading { $name }
 toast-downloads-cancelled = { $count ->
-    [one] Cancelled downloading { $count } track
-   *[other] Cancelled downloading { $count } tracks
+    [one] Cancelled downloading { $count } song
+   *[other] Cancelled downloading { $count } songs
 }
 toast-settings-broken = Fix line { $name } of settings.toml to save changes
 toast-settings-unmoved = Fix { $name } and restart Kasana to keep your settings
@@ -273,7 +273,7 @@ toast-sample-done = Saved to your library
 toast-sample-info = Arrive 10 minutes before the event.
 toast-sample-warning = Your session ends in five minutes
 toast-sample-failed = The server could not be reached
-toast-sample-loading = Uploading your tracks
+toast-sample-loading = Uploading your songs
 toast-sample-event = Event created
 toast-sample-event-detail = Sunday, December 3 at 9:00 AM
 toast-sample-delete = Deleted { $name }
@@ -300,4 +300,4 @@ toast-settings-import-line = Fix line { $line } of the file
 toast-free-reset = Layout reset
 toast-free-saved = Layout “{ $name }” saved
 toast-free-applied = Layout “{ $name }” applied
-toast-track-copied = Track info copied
+toast-track-copied = Song info copied

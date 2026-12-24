@@ -9,16 +9,16 @@ queue-up-next = Up next
 queue-reset = Reset
 queue-clear = Clear
 queue-total = { $count ->
-    [one] { $count } track, { $time }
-   *[other] { $count } tracks, { $time }
+    [one] { $count } song, { $time }
+   *[other] { $count } songs, { $time }
 }
 queue-save-playlist = Save queue as playlist
 queue-shuffle-upcoming = Shuffle what is up next
 queue-dedupe = Remove repeated songs
 queue-added-by = Added by { $name }
 queue-empty = Your queue is empty
-queue-similar = Similar tracks
-queue-radio = Autoplay similar tracks
+queue-similar = Similar songs
+queue-radio = Autoplay similar songs
 queue-recommended = Recommended by smart shuffle
 queue-return-playing = Back to now playing
 
@@ -32,8 +32,8 @@ player-sleep = Sleep timer
 player-ab-loop = A-B loop
 player-mute = Mute
 player-unmute = Unmute
-player-previous = Previous track
-player-next = Next track
+player-previous = Previous song
+player-next = Next song
 player-previous-station = Previous station
 player-next-station = Next station
 player-fullscreen = Now playing

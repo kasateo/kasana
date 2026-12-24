@@ -1111,7 +1111,7 @@ pub(crate) fn resolve_track_stream_impl(
     let tid = track_id.trim();
     if tid.is_empty() {
         return Err(KasanaError::Parse {
-            reason: "empty track id".to_string(),
+            reason: "empty song id".to_string(),
         });
     }
     let Some(session) = load_session(data_dir, provider) else {
@@ -1302,7 +1302,7 @@ pub(crate) fn set_provider_track_favorite_impl(
     let tid = track_id.trim();
     if tid.is_empty() {
         return Err(KasanaError::Parse {
-            reason: "empty track id".to_string(),
+            reason: "empty song id".to_string(),
         });
     }
     let Some(session) = load_session(data_dir, provider) else {
@@ -1438,7 +1438,7 @@ pub(crate) fn add_track_to_remote_playlist_impl(
     let tid = track_id.trim();
     if pid.is_empty() || tid.is_empty() {
         return Err(KasanaError::Parse {
-            reason: "empty playlist or track id".to_string(),
+            reason: "empty playlist or song id".to_string(),
         });
     }
     let Some(session) = load_session(data_dir, provider) else {
@@ -4272,14 +4272,14 @@ fn deezer_stream(
         .get("SNG_ID")
         .and_then(json_id)
         .ok_or_else(|| KasanaError::Parse {
-            reason: format!("Deezer track {track_id} missing id"),
+            reason: format!("Deezer song {track_id} missing id"),
         })?;
     let token = song
         .get("TRACK_TOKEN")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| KasanaError::Parse {
-            reason: format!("Deezer track {track_id} is not playable"),
+            reason: format!("Deezer song {track_id} is not playable"),
         })?;
     let loudness_lufs = json_f32(song.get("GAIN")).filter(|g| (-70.0..0.0).contains(g));
 
@@ -7261,7 +7261,7 @@ fn select_youtube_direct_audio(
             .and_then(Value::as_str)
             .unwrap_or(status);
         return Err(KasanaError::Parse {
-            reason: format!("YouTube track unavailable: {reason}"),
+            reason: format!("YouTube song unavailable: {reason}"),
         });
     }
     let formats = player
@@ -7418,7 +7418,7 @@ fn youtube_stream(
 
     if cookies.trim().is_empty() {
         return Err(KasanaError::Network {
-            reason: "YouTube Music guest playback unavailable for this track".to_string(),
+            reason: "YouTube Music guest playback unavailable for this song".to_string(),
         });
     }
     let ios_body = youtube_player_request(
@@ -7543,7 +7543,7 @@ fn decode_tidal_manifest_url(
             .unwrap_or("");
         if !enc.is_empty() && enc != "NONE" {
             return Err(KasanaError::Parse {
-                reason: format!("TIDAL track encrypted ({enc})"),
+                reason: format!("TIDAL song encrypted ({enc})"),
             });
         }
         let url = body
@@ -7810,7 +7810,7 @@ fn plex_stream(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| KasanaError::Parse {
-            reason: "Plex track has no playable file part".to_string(),
+            reason: "Plex song has no playable file part".to_string(),
         })?;
     let url = if part_key.starts_with("http://") || part_key.starts_with("https://") {
         part_key.to_string()

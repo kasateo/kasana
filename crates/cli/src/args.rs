@@ -61,7 +61,7 @@ enum QueueEdit {
     Remove { uid: String },
     /// Move an upcoming row to a gap in the upcoming queue.
     Move { uid: String, gap: usize },
-    /// Drop everything queued after the current track.
+    /// Drop everything queued after the current song.
     Clear,
 }
 
@@ -80,24 +80,24 @@ enum Sub {
     /// Pause playback, or resume it when paused.
     #[command(alias = "play-pause")]
     Toggle,
-    /// Skip to the next track.
+    /// Skip to the next song.
     Next,
-    /// Go back to the previous track.
+    /// Go back to the previous song.
     #[command(alias = "previous")]
     Prev,
-    /// Jump to a point of the current track: `50` percent, `1:30` in, or `+10`/`-10` seconds away.
+    /// Jump to a point of the current song: `50` percent, `1:30` in, or `+10`/`-10` seconds away.
     Seek {
         /// A percent from 0 to 100, a time as `1:30` or `1:02:03`, or a step such as `+10` or
         /// `-1:30`.
         #[arg(allow_hyphen_values = true, value_parser = point)]
         point: PlaybackCommand,
     },
-    /// Print the current track as JSON.
+    /// Print the current song as JSON.
     Current,
-    /// Print the current track as JSON again every time it changes, one line each, until
+    /// Print the current song as JSON again every time it changes, one line each, until
     /// stopped.
     Watch {
-        /// Also print a line every second while a track plays, for a clock.
+        /// Also print a line every second while a song plays, for a clock.
         #[arg(long)]
         position: bool,
     },
@@ -106,7 +106,7 @@ enum Sub {
         #[command(subcommand)]
         edit: Option<QueueEdit>,
     },
-    /// Print the lyrics of the current track, without looking any up.
+    /// Print the lyrics of the current song, without looking any up.
     Lyrics,
     /// Print the volume, or set it: `50`, `+5`, `-5`.
     Volume {
@@ -118,7 +118,7 @@ enum Sub {
     Mute { switch: Option<SwitchArg> },
     /// Print shuffle, or switch it.
     Shuffle { switch: Option<SwitchArg> },
-    /// Print the current track's favorite state, or change it.
+    /// Print the current song's favorite state, or change it.
     Like { switch: Option<SwitchArg> },
     /// List or change the listener's playlists.
     Playlist {
@@ -127,7 +127,7 @@ enum Sub {
     },
     /// Print repeat, or set it.
     Repeat { repeat: Option<RepeatArg> },
-    /// Queue files or links after the tracks queued by hand.
+    /// Queue files or links after the songs queued by hand.
     Add {
         /// Files, or links of the current provider.
         #[arg(
@@ -138,12 +138,12 @@ enum Sub {
         items: Vec<Item>,
         #[command(flatten)]
         searched: Searched,
-        /// Queue at this 1-based position: 1 plays next, 2 leaves one track ahead. Suggested
-        /// tracks do not count.
+        /// Queue at this 1-based position: 1 plays next, 2 leaves one song ahead. Suggested
+        /// songs do not count.
         #[arg(long, allow_hyphen_values = true, value_parser = position)]
         at: Option<usize>,
     },
-    /// Queue files or links right after the current track.
+    /// Queue files or links right after the current song.
     PlayNext {
         /// Files, or links of the current provider.
         #[arg(
@@ -189,10 +189,10 @@ enum Sub {
 enum PlaylistArg {
     /// List the playlists in the library.
     List,
-    /// Create a playlist, optionally filled with track ids.
+    /// Create a playlist, optionally filled with song ids.
     Create {
         name: String,
-        /// Track ids to put in the new playlist.
+        /// Song ids to put in the new playlist.
         #[arg(long, num_args = 1..)]
         tracks: Vec<String>,
         /// Create in the local library instead of on the current provider.
@@ -207,13 +207,13 @@ enum PlaylistArg {
         #[arg(action = ArgAction::Set, value_parser = visibility)]
         public: bool,
     },
-    /// Add track ids to a playlist.
+    /// Add song ids to a playlist.
     Add {
         id: String,
         #[arg(required = true)]
         tracks: Vec<String>,
     },
-    /// Drop every copy of the track ids from a playlist.
+    /// Drop every copy of the song ids from a playlist.
     Remove {
         id: String,
         #[arg(required = true)]
@@ -491,7 +491,7 @@ fn level(text: &str) -> Result<Level, String> {
 }
 
 /// A point to seek to as typed: a bare number is a percent, `1:30` or `1:02:03` a time, and a
-/// signed number or time such as `+10` or `-1:30` a step from where the track plays.
+/// signed number or time such as `+10` or `-1:30` a step from where the song plays.
 fn point(text: &str) -> Result<PlaybackCommand, String> {
     let refused =
         || format!("'{text}' is not a percent, a time such as 1:30 or a step such as +10");
@@ -550,7 +550,7 @@ fn visibility(text: &str) -> Result<bool, String> {
     }
 }
 
-/// A 1-based position in the upcoming queue: 1 puts the item right after the playing track.
+/// A 1-based position in the upcoming queue: 1 puts the item right after the playing song.
 fn position(text: &str) -> Result<usize, String> {
     let value: usize = text
         .parse()
