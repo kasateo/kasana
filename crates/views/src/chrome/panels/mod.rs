@@ -26,7 +26,7 @@ use gpui::{
 };
 use i18n::t;
 use router::Destination;
-use state::{Item, Slot, Kasana, Variant};
+use state::{Item, Kasana, Slot, Variant};
 use ui::{ActiveTheme as _, Button, Flight, Springs, Sprung, Text};
 
 pub(crate) use self::tools::Look;
@@ -1253,6 +1253,22 @@ pub(crate) fn control(
     window: &Window,
     cx: &App,
 ) -> Option<AnyElement> {
+    built(item, slot, variant, window, cx).map(IntoElement::into_any_element)
+}
+
+/// [`control`] for a sidebar row, whose lit fill `pour` draws.
+pub(crate) fn poured_control(
+    item: Item,
+    slot: Slot,
+    variant: Variant,
+    pour: &ui::Pour,
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
+    built(item, slot, variant, window, cx).map(|button| button.poured(pour).into_any_element())
+}
+
+fn built(item: Item, slot: Slot, variant: Variant, window: &Window, cx: &App) -> Option<Button> {
     if !present(item, window, cx) {
         return None;
     }
@@ -1264,7 +1280,7 @@ pub(crate) fn control(
     let button = lit(item, slot, face(item, slot, variant, id, cx), cx)
         .disabled(!tool.enabled(cx))
         .on_click(move |_, window, cx| tool.press(window, cx));
-    Some(button.into_any_element())
+    Some(button)
 }
 
 /// Whether what `item` opens is on show, or `None` for an item that opens nothing to light it by.

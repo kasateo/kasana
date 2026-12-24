@@ -138,6 +138,8 @@ pub struct Button {
     fill: Option<(Hsla, Hsla)>,
     /// Whether the button is lit, and the fill it is lit with.
     lit: Option<(bool, Hsla)>,
+    /// The drop that draws the lit fill in this button's place.
+    pour: Option<crate::pour::Pour>,
     pressed: Option<StyleRefinement>,
     tint: Option<Hsla>,
     tooltip: Option<(SharedString, Perch)>,
@@ -188,6 +190,7 @@ impl Button {
             hovered: None,
             fill: None,
             lit: None,
+            pour: None,
             pressed: None,
             tint: None,
             tooltip: None,
@@ -359,6 +362,12 @@ impl Button {
     /// comes on at once and fades out the way a hover does. It changes nothing for screen readers.
     pub fn lit(mut self, lit: bool, color: Hsla) -> Self {
         self.lit = Some((lit, color));
+        self
+    }
+
+    /// Leaves the lit fill to `pour`, which runs from one lit button to the next.
+    pub fn poured(mut self, pour: &crate::pour::Pour) -> Self {
+        self.pour = Some(pour.clone());
         self
     }
 
@@ -552,6 +561,7 @@ impl RenderOnce for Button {
             hovered,
             fill,
             lit,
+            pour,
             pressed,
             tint,
             tooltip,
@@ -716,6 +726,8 @@ impl RenderOnce for Button {
                 false => style,
             });
         }
+        let landing = pour.filter(|_| lit.is_some_and(|(on, _)| on));
+        let lit = lit.filter(|_| landing.is_none());
         let glow_color = match lit {
             Some((true, color)) => Some(color),
             Some((false, _)) => Some(theme.table_hover),
@@ -1060,9 +1072,7 @@ impl RenderOnce for Button {
                         .size(ICON)
                         .flex_none()
                         .text_color(foreground)
-                        .with_transformation(Transformation::rotate(radians(
-                            trailing_turn * TAU,
-                        ))),
+                        .with_transformation(Transformation::rotate(radians(trailing_turn * TAU))),
                 )
             })
             .when(indicator, |this| {
@@ -1088,6 +1098,13 @@ impl RenderOnce for Button {
                         .size(diameter)
                         .rounded_full()
                         .bg(color),
+                )
+            })
+            .when_some(landing, |this, pour| {
+                this.child(
+                    canvas(move |bounds, _, _| pour.land(bounds), |_, _, _, _| {})
+                        .absolute()
+                        .inset_0(),
                 )
             })
             // Notes how wide the button drew, so the next label change can tell whether its

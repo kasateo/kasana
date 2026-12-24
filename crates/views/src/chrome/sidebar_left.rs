@@ -17,7 +17,7 @@ use gpui::{Window, div, px};
 use music::{ItemId, Shape, Track};
 use router::{Destination, Navigation, NavigationEvent, navigate};
 use state::{
-    Addition, AppSettings, Leaving, Library, Origin, PinSort, Pins, Playback, Shelf, Slot, Kasana,
+    Addition, AppSettings, Kasana, Leaving, Library, Origin, PinSort, Pins, Playback, Shelf, Slot,
     Variant,
 };
 
@@ -77,6 +77,8 @@ pub(crate) struct SidebarLeft {
     context_menu: Option<(Pin, Point<Pixels>)>,
     scrollbar: Entity<ui::Scrollbar>,
     popovers: ui::Popovers,
+    /// The highlight that runs between the navigation rows.
+    pour: ui::Pour,
 }
 
 impl SidebarLeft {
@@ -151,6 +153,7 @@ impl SidebarLeft {
             context_menu: None,
             scrollbar,
             popovers: ui::Popovers::default(),
+            pour: ui::Pour::default(),
         }
     }
 
@@ -338,7 +341,10 @@ impl SidebarLeft {
         let draw = |slot: Slot, cx: &App| {
             let drawn = panels::items(slot, cx)
                 .into_iter()
-                .map(|item| (item, panels::control(item, slot, variant, window, cx)))
+                .map(|item| {
+                    let row = panels::poured_control(item, slot, variant, &self.pour, window, cx);
+                    (item, row)
+                })
                 .collect();
             panels::lay_out(slot, drawn, cx)
         };
@@ -861,6 +867,7 @@ impl Render for SidebarLeft {
         }
 
         panels::animate(window, cx);
+        self.pour.begin();
         let rows = self.navigation(window, cx);
 
         let overlaid = self.overlays();
@@ -975,6 +982,7 @@ impl Render for SidebarLeft {
                                 div()
                                     .id("sidebar-navigation")
                                     .role(Role::Navigation)
+                                    .relative()
                                     .flex()
                                     .flex_col()
                                     .gap(panels::spacing(window))
@@ -991,6 +999,7 @@ impl Render for SidebarLeft {
                                     // button that floats over the bottom.
                                     .pb(ui::perch_room(cx))
                                     .when(opacity < 1., |column| column.opacity(opacity))
+                                    .child(self.pour.drop_of(theme.sidebar_accent))
                                     .children(rows),
                             ),
                     )
