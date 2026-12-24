@@ -50,6 +50,11 @@ body.preview { background: #33363c; }
   background: rgb(var(--ground) / var(--solid)); border-radius: calc(var(--radius) * var(--u));
   transition: transform 700ms var(--ease), opacity 420ms ease;
 }
+/* the visualizer lies on the ground of the box, under the cover and the words */
+#box { isolation: isolate; }
+#sound { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; opacity: 0.6; }
+/* outlined letters read over it at its full strength */
+body[data-panel=clear] #sound { opacity: 1; }
 /* the outline lies over the box, so it moves nothing by its width */
 body.framed #box::after { content: ""; position: absolute; inset: 0; border: max(1px, calc(1 * var(--u))) solid var(--edge); border-radius: inherit; pointer-events: none; }
 body.away #box { transform: translateY(calc(28 * var(--u))); opacity: 0; transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0), ease; transition-duration: 380ms, 320ms; }
@@ -214,6 +219,7 @@ body.still :is(.old, .new) { display: none !important; }
 <body class="away empty">
 <p id="idle"></p>
 <div id="box">
+  <canvas id="sound" aria-hidden="true"></canvas>
   <div id="cover"></div>
   <div id="words">
     <div class="slot title" id="title"></div>
@@ -252,6 +258,14 @@ body.still :is(.old, .new) { display: none !important; }
   const heights = ["top", "middle", "bottom"];
   const covers = ["inset", "edge", "round", "none"];
   const fonts = ["inter", "condensed", "serif", "mono"];
+  const visuals = ["bars", "wave", "line", "mirror", "aurora", "silk", "pulse"];
+  // ?visualizer=silk draws another one than the song's, ?visualizer=0 none. The sound comes only
+  // while the visualizer is on in Kasana.
+  function drawn(told) {
+    const wanted = asked.get("visualizer");
+    if (!told || wanted === null || wanted === told.style) return told;
+    return visuals.includes(wanted) ? { style: wanted, knobs: {} } : null;
+  }
   function own(told) {
     const pick = (name, known) => (known.includes(asked.get(name)) ? asked.get(name) : told[name]);
     const flag = (name) => (asked.has(name) ? asked.get(name) !== "0" : told[name]);
@@ -261,7 +275,7 @@ body.still :is(.old, .new) { display: none !important; }
     };
     const accent = /^[0-9a-f]{6}$/i.test(asked.get("accent") || "") ? "#" + asked.get("accent")
       : asked.get("accent") === "cover" ? "cover" : told.accent;
-    return { ...told, accent, style: pick("style", styles), panel: pick("panel", panels),
+    return { ...told, accent, visual: drawn(told.visual), style: pick("style", styles), panel: pick("panel", panels),
       align: pick("align", sides), vertical: pick("vertical", heights),
       cover: pick("cover", covers), font: pick("font", fonts),
       radius: number("radius", 0, 60), opacity: number("opacity", 0, 100), text: number("text", 60, 140),
@@ -288,6 +302,7 @@ body.still :is(.old, .new) { display: none !important; }
     document.documentElement.lang = look.language || "en";
     idle.textContent = look.idle || "";
     paint();
+    stale = true;
     follow();
     current = -2;
     verse.classList.toggle("moves", moves());
@@ -607,8 +622,9 @@ body.still :is(.old, .new) { display: none !important; }
   };
   const write = (place, text) => { if (place.textContent !== text) place.textContent = text; };
 
-  function frame() {
+  function frame(time) {
     requestAnimationFrame(frame);
+    sounded(time);
     if (!song || body.classList.contains("away")) return;
     const at = now();
     if (song.length) {
@@ -632,6 +648,228 @@ body.still :is(.old, .new) { display: none !important; }
         sung[word].style.setProperty("--sung", text);
       }
     }
+  }
+
+  // ---- the visualizer, drawn the way the app draws it
+
+  const sound = find("sound");
+  const pen = sound.getContext("2d");
+  let heard = [[], []];
+  let shown = [[], []];
+  let stale = true;
+  let beat = 0;
+  let sway = 0;
+  let ink = "";
+
+  const { PI, abs, floor, max, min, round, sin } = Math;
+  const TAU = PI * 2;
+  const held = (value, least, most) => max(least, min(most, value));
+
+  // Walks the drawn levels towards the heard ones, at one pace on any screen.
+  function ease(since) {
+    const rate = since > 250 ? 1 : 1 - Math.exp(-since / 55);
+    let moved = false;
+    shown = heard.map((bands, side) => {
+      const old = shown[side];
+      if (!bands.length) return old.map((band) => { moved ||= band > 0; return band < 0.004 ? 0 : band * (1 - rate); });
+      return bands.map((band, at) => {
+        const from = old[at] || 0;
+        const next = abs(band - from) < 0.004 ? band : from + (band - from) * rate;
+        moved ||= next !== from;
+        return next;
+      });
+    });
+    return moved;
+  }
+
+  const softened = (bands) => {
+    const at = (index) => bands[held(index, 0, bands.length - 1)];
+    return bands.map((band, i) => band * 0.4 + (at(i - 1) + at(i + 1)) * 0.22 + (at(i - 2) + at(i + 2)) * 0.08);
+  };
+  const sampled = (bands, along) => {
+    const place = held(along, 0, 1) * (bands.length - 1);
+    const below = floor(place);
+    return bands[below] + (bands[min(below + 1, bands.length - 1)] - bands[below]) * (place - below);
+  };
+
+  // A smooth curve through every point.
+  function trace(points) {
+    pen.moveTo(...points[0]);
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [before, from, to, after] = [points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, points.length - 1)]];
+      pen.bezierCurveTo(from[0] + (to[0] - before[0]) / 6, from[1] + (to[1] - before[1]) / 6,
+        to[0] - (after[0] - from[0]) / 6, to[1] - (after[1] - from[1]) / 6, to[0], to[1]);
+    }
+  }
+  function stroke(points, width, weight) {
+    pen.beginPath();
+    trace(points);
+    pen.lineWidth = width;
+    pen.globalAlpha = min(1, weight);
+    pen.stroke();
+  }
+  function under(points, bottom, colour, [top, low]) {
+    const fade = pen.createLinearGradient(0, min(...points.map((at) => at[1])), 0, bottom);
+    fade.addColorStop(0, colour(min(1, top)));
+    fade.addColorStop(1, colour(min(1, low)));
+    pen.globalAlpha = 1;
+    pen.fillStyle = fade;
+    pen.beginPath();
+    trace(points);
+    pen.lineTo(points[points.length - 1][0], bottom);
+    pen.lineTo(points[0][0], bottom);
+    pen.closePath();
+    pen.fill();
+  }
+
+  // The accent as red, green and blue, and as a hue that can be turned.
+  function dye(turn) {
+    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(ink.slice(at, at + 2), 16) / 255);
+    if (!turn) return (alpha) => `rgb(${red * 255} ${green * 255} ${blue * 255} / ${alpha})`;
+    const most = max(red, green, blue);
+    const spread = most - min(red, green, blue);
+    const light = most - spread / 2;
+    const hue = !spread ? 0 : most === red ? (green - blue) / spread : most === green ? (blue - red) / spread + 2 : (red - green) / spread + 4;
+    const strength = !spread ? 0 : spread / (1 - abs(2 * light - 1));
+    return (alpha) => `hsl(${(hue * 60 + turn * 360 + 720) % 360} ${strength * 100}% ${light * 100}% / ${alpha})`;
+  }
+
+  // Each draws into a box of w by h, with u the size of one unit of the layout and k its knobs.
+  const drawings = {
+    bars({ mixed, w, h, u, k }) {
+      for (const [left, wide, level] of columns(mixed, w, u, k)) {
+        const tall = h * level;
+        if (tall < 0.5) continue;
+        const bend = min(wide / 2, tall) * k("rounding");
+        pen.globalAlpha = min(1, 0.32 * k("opacity"));
+        pen.beginPath();
+        pen.roundRect(left, h - tall, wide, tall, [bend, bend, 0, 0]);
+        pen.fill();
+      }
+    },
+    mirror({ mixed, w, h, u, k }) {
+      for (const [left, wide, level] of columns(mixed, w, u, k)) {
+        const tall = h * level;
+        if (tall < 1) continue;
+        pen.globalAlpha = min(1, 0.32 * k("opacity"));
+        pen.beginPath();
+        pen.roundRect(left, (h - tall) / 2, wide, tall, min(wide, tall) / 2 * k("rounding"));
+        pen.fill();
+      }
+    },
+    wave(box) { waves(box, box.k("fill")); },
+    line(box) { waves(box, 0); },
+    aurora({ mixed, w, h, u, k }) {
+      const bands = softened(softened(mixed));
+      const soft = 16 * u * k("softness");
+      const past = soft * 1.5;
+      pen.filter = soft ? `blur(${soft}px)` : "none";
+      for (let order = 0; order < 3; order += 1) {
+        const pace = (0.32 + order * 0.13) * k("speed");
+        const points = Array.from({ length: 41 }, (_, i) => {
+          const along = i / 40;
+          const lean = sin(along * TAU * (0.8 + order * 0.35) + sway * pace + order * 2.1);
+          const folds = 0.78 + 0.22 * sin(along * TAU * 2.3 - sway * pace * 1.7 + order);
+          const tall = min(1, sampled(bands, along * 0.75 + order * 0.1 + lean * 0.07) * folds * 1.45);
+          return [(w + past * 2) * along - past, h - h * tall];
+        });
+        const weight = k("opacity");
+        under(points, h + past, dye(0.07 * k("spread") * (order - 1)), [0.12 * weight, 0.42 * weight]);
+      }
+      pen.filter = "none";
+    },
+    silk({ left, right, w, h, u, k }) {
+      const threads = max(2, round(11 * k("count")));
+      const drift = sway * 0.9 * k("speed");
+      const sides = [softened(left), softened(right)];
+      const loud = sides[0].reduce((sum, band) => sum + band, 0) / sides[0].length;
+      const half = h / 2 - 2 * u;
+      for (let thread = 0; thread < threads; thread += 1) {
+        const lean = thread / (threads - 1) * 2 - 1;
+        const points = Array.from({ length: 41 }, (_, i) => {
+          const along = i / 40;
+          const level = sampled(sides[along > 0.5 ? 1 : 0], abs(along * 2 - 1) * 0.85);
+          const taper = max(0, sin(along * PI)) ** 0.7;
+          const twist = sin(along * TAU * 1.5 * k("twist") + drift + lean * 0.9);
+          const rise = lean * level * 0.95 + twist * loud * 0.35;
+          return [w * along, h / 2 - half * held(rise * taper, -1, 1)];
+        });
+        stroke(points, 1.4 * u * k("thickness"), (0.22 + 0.5 * lean * lean) * k("opacity"));
+      }
+    },
+    pulse({ left, right, w, h, u, k }) {
+      const sides = [softened(left), softened(right)];
+      const pitch = held(w / 60, 7 * u, 14 * u) / k("count");
+      const wide = pitch * 0.55 * k("width");
+      const reach = floor((w / 2 - pitch) / pitch);
+      for (let place = -reach; place <= reach; place += 1) {
+        const out = abs(place) / max(1, reach);
+        const level = sampled(sides[place > 0 ? 1 : 0], out * 0.9);
+        const tall = wide + max(0, h - wide) * level * (1 - out ** 3 * 0.75);
+        pen.globalAlpha = held((0.28 + 0.5 * level) * (1 - out * 0.45 * k("fade")) * k("opacity"), 0, 1);
+        pen.beginPath();
+        pen.roundRect(w / 2 + pitch * place - wide / 2, (h - tall) / 2, wide, tall, wide / 2);
+        pen.fill();
+      }
+    },
+  };
+  function columns(levels, w, u, k) {
+    const gap = min(3 * u * k("gap"), w / levels.length * 0.8);
+    const wide = (w + gap) / levels.length - gap;
+    return levels.map((level, at) => [(wide + gap) * at, wide, level]);
+  }
+  function waves({ left, right, w, h, u, k }, filled) {
+    const width = 2 * u * k("thickness");
+    const body = min(k("opacity") * filled, 1 / 0.22);
+    [left, right].forEach((bands, side) => {
+      const weight = [0.62, 1][side];
+      const crest = (band) => h - width / 2 - (h - width) * band;
+      const points = [[0, crest(bands[0])], ...bands.map((band, at) => [w / bands.length * (at + 0.5), crest(band)]),
+        [w, crest(bands[bands.length - 1])]];
+      if (k("glow") > 0) {
+        pen.filter = `blur(${10 * u}px)`;
+        stroke(points, width * 2.4, 0.64 * weight * 0.9 * k("opacity") * k("glow"));
+        pen.filter = "none";
+      }
+      if (body > 0) under(points, h, dye(0), [0.22 * weight * body, 0.011 * weight * body]);
+      stroke(points, width, 0.64 * weight * k("opacity"));
+    });
+  }
+
+  function sounded(time) {
+    const since = time - beat;
+    beat = time;
+    const visual = look.visual;
+    if (!visual || body.classList.contains("away")) {
+      if (sound.width > 1) sound.width = sound.height = 1;
+      stale = true;
+      return;
+    }
+    // it sways only while it sounds, and stands still for who asked for no motion
+    const moved = ease(since);
+    const loud = shown.some((bands) => bands.some((band) => band > 0));
+    const drifts = moves() && loud && (visual.style === "aurora" || visual.style === "silk");
+    if (drifts) sway += min(since, 250) / 1000;
+    const [wide, tall] = [sound.clientWidth, sound.clientHeight];
+    const sharp = devicePixelRatio || 1;
+    const [across, down] = [round(wide * sharp), round(tall * sharp)];
+    const colour = getComputedStyle(body).getPropertyValue("--accent").trim();
+    if (!moved && !drifts && !stale && sound.width === across && sound.height === down && sounded.colour === colour) return;
+    if (sound.width !== across || sound.height !== down) [sound.width, sound.height] = [across, down];
+    stale = false;
+    sounded.colour = colour;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.globalAlpha = 1;
+    pen.clearRect(0, 0, across, down);
+    if (!across || !down || shown.some((bands) => bands.length < 2)) return;
+    pen.fillStyle = "#ffffff";
+    pen.fillStyle = colour;
+    ink = pen.fillStyle;
+    pen.strokeStyle = ink;
+    const knob = (name) => (visual.knobs[name] ?? (name === "rounding" ? 0 : 100)) / 100;
+    const [left, right] = shown.map((bands) => bands.map((band) => held(band * knob("height"), 0, 1)));
+    const u = across / parseFloat(getComputedStyle(body).getPropertyValue("--w"));
+    drawings[visual.style]?.({ left, right, mixed: left.map((band, at) => max(band, right[at])), w: across, h: down, u, k: knob });
   }
 
   // ---- what the player tells
@@ -660,6 +898,7 @@ body.still :is(.old, .new) { display: none !important; }
     }
     follow();
   });
+  on("levels", (told) => { heard = told.map((bands) => bands.map((band) => band / 100)); });
   on("clock", (told) => {
     clock = { ...told, since: performance.now() };
     follow();

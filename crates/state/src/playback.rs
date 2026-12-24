@@ -1102,11 +1102,11 @@ impl Playback {
         }
     }
 
-    /// How the lyrics of the song on show move: its own style, else the one in Settings.
-    pub fn lyrics_style(&self, cx: &App) -> crate::LyricsStyle {
+    /// How the letters of the song on show move, in its own style or else the one in Settings.
+    pub fn lyrics_pop(&self, cx: &App) -> Option<crate::Pop> {
         let settings = self.settings.read(cx);
-        self.of_shown_song(cx, |song| settings.song_lyrics_style(song))
-            .unwrap_or_else(|| settings.lyrics_style())
+        let own = self.of_shown_song(cx, |song| settings.song_lyrics_style(song));
+        settings.lyrics_pop(own.unwrap_or_else(|| settings.lyrics_style()))
     }
 
     /// The visualizer of the song on show: its own, else the one in Settings.

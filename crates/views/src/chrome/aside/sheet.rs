@@ -173,9 +173,10 @@ pub(crate) struct VerseLook {
     pub(crate) scripts: Option<RomanizationScripts>,
     /// How far out of focus the verse sits, from 0 for sharp to 1 at the sheet's edge.
     pub(crate) haze: f32,
-    /// The way the letters move when the verse is drawn live, as a preview that plays its line.
-    /// `None` draws it still.
-    pub(crate) style: Option<state::LyricsStyle>,
+    /// Whether the letters move, as in a preview that plays its line.
+    pub(crate) live: bool,
+    /// How they pop then, `None` for the Apple Music way.
+    pub(crate) pop: Option<Pop>,
 }
 
 /// The credit under a sheet: the source line, the address it opens when the source asks for a
@@ -937,7 +938,7 @@ impl LyricsSheet {
             false => {}
         }
 
-        let popping = Pop::of(self.playback.read(cx).lyrics_style(cx));
+        let popping = self.playback.read(cx).lyrics_pop(cx);
         let verse_pad = verse * VERSE_SIDE_PADDING;
         let sheet_padding = theme.metrics.pad * 0.75;
         let wrap_size = active_verse_size(verse);

@@ -188,8 +188,8 @@ pub(crate) fn verse(
     };
     let mirrored = right_to_left(&line.text);
     // a live verse moves its letters the way the sheet does while a song plays
-    let live = look.style.is_some() && worded;
-    let pop = look.style.and_then(Pop::of).filter(|_| live);
+    let live = look.live && worded;
+    let pop = look.pop.filter(|_| live);
     let scale = window.scale_factor();
     let rise = match (live, pop) {
         (false, _) => px(0.),
@@ -2397,7 +2397,7 @@ mod tests {
             swell: &|_, _, _, _| 0.,
             pop: &|first, last, letter, count| {
                 let lift = super::letter_pop(
-                    curve.unwrap_or_default(),
+                    curve.expect("only a popping style asks"),
                     span(first, last),
                     letter,
                     count,

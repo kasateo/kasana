@@ -15,7 +15,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-pub use wire::{Accent, Align, Art, Face, Line, Look, Panel, Pop, Song, Style, Vertical, Word};
+pub use wire::{Accent, Align, Art, Face, Line, Look, Panel, Pop, Song, Style, Vertical, Visual, Word};
 
 /// Where the page is served unless the listener picked another port.
 pub const PORT: u16 = 47_811;
@@ -86,6 +86,7 @@ struct Feed {
     lines: Part<Arc<str>>,
     clock: Part<Clock>,
     cover: Part<Option<Cover>>,
+    levels: Part<Arc<str>>,
 }
 
 /// The running server. Dropping it closes every page's connection and frees the port.
@@ -153,6 +154,21 @@ impl Server {
             since: Instant::now(),
         };
         self.feed.send_modify(|feed| feed.clock.set(clock));
+    }
+
+    /// How loud every band of the left and the right channel is, each from 0 to 1. Told many times
+    /// a second, so the levels go out in whole percent.
+    pub fn levels(&self, sides: [&[f32]; 2]) {
+        let whole = |level: &f32| (level.clamp(0., 1.) * 100.).round() as u8;
+        let sides = sides.map(|bands| bands.iter().map(whole).collect::<Vec<_>>());
+        let levels = wire::written(&sides);
+        self.feed.send_if_modified(|feed| {
+            let changed = feed.levels.value != levels;
+            if changed {
+                feed.levels.set(levels);
+            }
+            changed
+        });
     }
 
     /// How many pages are open.

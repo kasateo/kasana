@@ -231,7 +231,7 @@ impl SettingsView {
     }
 
     /// A percent between a button that lowers it and one that raises it, a step of `TURN` each.
-    fn percent_row(
+    pub(super) fn percent_row(
         &self,
         id: String,
         title: SharedString,

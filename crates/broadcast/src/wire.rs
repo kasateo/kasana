@@ -1,5 +1,6 @@
 //! What the page is told, in the shape it reads.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -231,12 +232,23 @@ pub struct Look {
     pub lyrics: bool,
     /// How each letter moves as it is sung, or `None` for words that only rise and fill.
     pub pop: Option<Pop>,
+    /// What moves behind the words with the sound, if anything does.
+    pub visual: Option<Visual>,
     /// Whether the page empties while the song is paused.
     pub hides: bool,
     /// The language of the listener, for the page.
     pub language: String,
     /// What the preview says while nothing plays, in that language.
     pub idle: String,
+}
+
+/// The visualizer behind the words.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Visual {
+    /// The id the app knows the style by.
+    pub style: &'static str,
+    /// How far each knob of it is turned, in percent.
+    pub knobs: BTreeMap<&'static str, u16>,
 }
 
 /// The way a letter moves as it is sung.
@@ -247,7 +259,7 @@ pub struct Pop {
     /// Whether the keyframes are joined by an ease rather than straight lines.
     pub smooth: bool,
     /// The progress, the height above the line in ems, the scale and the glow of each keyframe.
-    pub keys: &'static [(f32, f32, f32, f32)],
+    pub keys: Vec<(f32, f32, f32, f32)>,
 }
 
 /// The song on show.

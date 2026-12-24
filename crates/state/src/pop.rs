@@ -8,9 +8,59 @@ use crate::LyricsStyle;
 /// Every pop is measured in this unit, so a pop that leaps higher stays within a few of them.
 pub const BOUNCE_LIFT: f32 = 0.17;
 
-/// How a letter pops as it is sung. Each way is a set of keyframes over its own time.
+/// How a letter pops as it is sung: a leap, and how far each side of it is turned against the leap
+/// on its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pop {
+    leap: Leap,
+    /// By the place of the knob in `LyricsKnob::ALL`, 1 for one left alone.
+    turned: [f32; LyricsKnob::ALL.len()],
+}
+
+/// Something about the listener's own lyrics style they can turn, in percent of the leap it is
+/// built on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LyricsKnob {
+    Height,
+    Size,
+    Glow,
+    Speed,
+}
+
+impl LyricsKnob {
+    pub const ALL: [Self; 4] = [Self::Height, Self::Size, Self::Glow, Self::Speed];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Height => "height",
+            Self::Size => "size",
+            Self::Glow => "glow",
+            Self::Speed => "speed",
+        }
+    }
+
+    /// The localized name. Resolved at render, never stored.
+    pub fn label(self) -> gpui::SharedString {
+        match self {
+            Self::Height => i18n::t!("settings-lyrics-knob-height"),
+            Self::Size => i18n::t!("settings-lyrics-knob-size"),
+            Self::Glow => i18n::t!("settings-lyrics-knob-glow"),
+            Self::Speed => i18n::t!("settings-lyrics-knob-speed"),
+        }
+    }
+
+    /// The least and the most it turns to. A leap past the most would run into the line above.
+    pub fn range(self) -> (u16, u16) {
+        match self {
+            Self::Speed => (40, 250),
+            _ => (0, 200),
+        }
+    }
+}
+
+/// A way to leap. Each is a set of keyframes over its own time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Pop {
+enum Leap {
     #[default]
     Bounce,
     Ripple,
@@ -30,10 +80,81 @@ pub enum Pop {
 pub type Key = (f32, f32, f32, f32);
 
 impl Pop {
-    /// The pop a lyrics style asks for, or `None` where the letters do not pop.
+    /// The pop a lyrics style asks for, or `None` where the letters do not pop. The listener's own
+    /// style is built with [`Self::turned`], since what it is made of stands in the settings.
     pub fn of(style: LyricsStyle) -> Option<Self> {
+        Leap::of(style).map(|leap| Self {
+            leap,
+            turned: [1.; LyricsKnob::ALL.len()],
+        })
+    }
+
+    /// The same leap with every knob turned to what `percent` answers for it.
+    pub fn turned(self, percent: impl Fn(LyricsKnob) -> u16) -> Self {
+        let turned = LyricsKnob::ALL.map(|knob| {
+            let (least, most) = knob.range();
+            f32::from(percent(knob).clamp(least, most)) / 100.
+        });
+        Self { turned, ..self }
+    }
+
+    fn share(self, knob: LyricsKnob) -> f32 {
+        self.turned[knob as usize]
+    }
+
+    /// How long a letter's pop takes, from the moment it is sung.
+    pub fn secs(self) -> f32 {
+        self.leap.secs() / self.share(LyricsKnob::Speed)
+    }
+
+    /// Whether the keyframes are joined by an ease rather than straight lines.
+    pub fn smooth(self) -> bool {
+        self.leap.smooth()
+    }
+
+    /// The keyframes with every knob applied.
+    pub fn keys(self) -> Vec<Key> {
+        let keys = self.leap.keys().iter();
+        keys.map(|(along, lift, scale, glow)| {
+            let (lift, scale, glow) = self.stretched((*lift, *scale, *glow));
+            (*along, lift, scale, glow)
+        })
+        .collect()
+    }
+
+    fn stretched(self, (lift, scale, glow): (f32, f32, f32)) -> (f32, f32, f32) {
+        (
+            lift * self.share(LyricsKnob::Height),
+            1. + (scale - 1.) * self.share(LyricsKnob::Size),
+            (glow * self.share(LyricsKnob::Glow)).min(1.),
+        )
+    }
+
+    /// How a letter stands `elapsed` seconds into the pop: how far above its line in ems, how
+    /// large against its own size and how strongly it glows. The bounce follows the keyframes of
+    /// the site's `lypop` one for one, minus the little tilt a letter cannot take here.
+    pub fn at(self, elapsed: f32) -> (f32, f32, f32) {
+        let progress = (elapsed / self.secs()).clamp(0., 1.);
+        for pair in self.leap.keys().windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            if progress <= to.0 {
+                let along = (progress - from.0) / (to.0 - from.0);
+                let along = match self.smooth() {
+                    true => (1. - (along * std::f32::consts::PI).cos()) / 2.,
+                    false => along,
+                };
+                let mix = |a: f32, b: f32| a + (b - a) * along;
+                return self.stretched((mix(from.1, to.1), mix(from.2, to.2), mix(from.3, to.3)));
+            }
+        }
+        (0., 1., 0.)
+    }
+}
+
+impl Leap {
+    fn of(style: LyricsStyle) -> Option<Self> {
         match style {
-            LyricsStyle::AppleMusic => None,
+            LyricsStyle::AppleMusic | LyricsStyle::Own => None,
             LyricsStyle::Bounce => Some(Self::Bounce),
             LyricsStyle::Ripple => Some(Self::Ripple),
             LyricsStyle::Spring => Some(Self::Spring),
@@ -49,7 +170,7 @@ impl Pop {
     }
 
     /// How long a letter's pop takes, from the moment it is sung.
-    pub fn secs(self) -> f32 {
+    fn secs(self) -> f32 {
         match self {
             Self::Bounce => 0.62,
             Self::Ripple => 0.95,
@@ -67,11 +188,11 @@ impl Pop {
 
     /// Whether the keyframes are joined by an ease rather than straight lines. The bounce keeps
     /// its straight lines, as the site's `lypop` does.
-    pub fn smooth(self) -> bool {
+    fn smooth(self) -> bool {
         self != Self::Bounce
     }
 
-    pub fn keys(self) -> &'static [Key] {
+    fn keys(self) -> &'static [Key] {
         match self {
             Self::Bounce => &[
                 (0.00, -0.02, 0.96, 0.0),
@@ -156,23 +277,29 @@ impl Pop {
             ],
         }
     }
-    /// How a letter stands `elapsed` seconds into the pop: how far above its line in ems, how
-    /// large against its own size and how strongly it glows. The bounce follows the keyframes of
-    /// the site's `lypop` one for one, minus the little tilt a letter cannot take here.
-    pub fn at(self, elapsed: f32) -> (f32, f32, f32) {
-        let progress = (elapsed / self.secs()).clamp(0., 1.);
-        for pair in self.keys().windows(2) {
-            let (from, to) = (pair[0], pair[1]);
-            if progress <= to.0 {
-                let along = (progress - from.0) / (to.0 - from.0);
-                let along = match self.smooth() {
-                    true => (1. - (along * std::f32::consts::PI).cos()) / 2.,
-                    false => along,
-                };
-                let mix = |a: f32, b: f32| a + (b - a) * along;
-                return (mix(from.1, to.1), mix(from.2, to.2), mix(from.3, to.3));
-            }
-        }
-        (0., 1., 0.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_knobs_stretch_a_leap_and_keep_its_ends_at_rest() {
+        let plain = Pop::of(LyricsStyle::Spring).unwrap();
+        let own = plain.turned(|knob| match knob {
+            LyricsKnob::Height => 200,
+            LyricsKnob::Glow => 0,
+            // past its range
+            LyricsKnob::Speed => 900,
+            LyricsKnob::Size => 100,
+        });
+        assert_eq!(own.secs(), plain.secs() / 2.5);
+        let along = 0.16;
+        let (lift, scale, _) = plain.at(plain.secs() * along);
+        let (higher, same, dark) = own.at(own.secs() * along);
+        assert!((higher - lift * 2.).abs() < 1e-3);
+        assert!((same - scale).abs() < 1e-3);
+        assert_eq!(dark, 0.);
+        assert_eq!(own.keys().last(), Some(&(1., 0., 1., 0.)));
     }
 }

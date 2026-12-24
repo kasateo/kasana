@@ -2,17 +2,17 @@
 //! song, its cover, its lyrics and the time while the page is on, and writes the song to a text
 //! file for studios that read one.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use broadcast::{Font, Line, Look, Server, Song, Word};
+use broadcast::{Font, Line, Look, Server, Song, Visual, Word};
 use gpui::{App, Context, Entity, Subscription, Task};
 use i18n::t;
-use music::{CoverSize, LyricsLine, Track, TrackId};
+use music::{CoverSize, Listening, LyricsLine, Track, TrackId};
 
 use crate::playback::PlaybackEvent;
-use crate::pop::Pop;
 use crate::settings::StreamSettings;
 use crate::{
     AppSettings, Io, Lyrics, LyricsState, Playback, PlaybackState, Session, Shelf, join, mosaic,
@@ -28,6 +28,10 @@ const FONTS: [(&str, &str); 3] = [
 const CHECK: Duration = Duration::from_secs(2);
 /// How far the page's time may be off before it is told again.
 const DRIFT: Duration = Duration::from_millis(120);
+/// How often the page hears how loud the bands are while it draws them, and how often it is looked
+/// at whether it does.
+const BEAT: Duration = Duration::from_millis(33);
+const LULL: Duration = Duration::from_millis(500);
 const FILE: &str = "now-playing.txt";
 
 /// How the page is doing.
@@ -108,6 +112,10 @@ pub struct StreamPage {
     writing: Option<Task<()>>,
     /// What keeps the page told, held only while there is something to tell.
     following: Option<([Subscription; 3], Task<()>)>,
+    /// Hands the page the sound's levels, held only while the visualizer is on it.
+    sounding: Option<Task<()>>,
+    /// Keeps the analyser at work, which rests while nobody listens.
+    listening: Option<Listening>,
 }
 
 impl StreamPage {
@@ -139,6 +147,8 @@ impl StreamPage {
             painting: None,
             writing: None,
             following: None,
+            sounding: None,
+            listening: None,
         };
         page.apply(cx);
         page
@@ -208,6 +218,7 @@ impl StreamPage {
             self.start(cx);
         }
         self.watch(cx);
+        self.sound(cx);
         self.dress(cx);
         self.tell(cx);
         cx.notify();
@@ -304,6 +315,46 @@ impl StreamPage {
         self.following = Some((heard, checking));
     }
 
+    /// Hands the page the levels of the sound while it draws a visualizer.
+    fn sound(&mut self, cx: &mut Context<Self>) {
+        if !self.follows.page || !self.follows.visualizer {
+            self.sounding = None;
+            self.listening = None;
+            return;
+        }
+        if self.sounding.is_some() {
+            return;
+        }
+        self.sounding = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let heard = this.update(cx, |this, cx| {
+                    this.listening = this.hear(cx);
+                    this.listening.is_some()
+                });
+                let rest = match heard {
+                    Ok(true) => BEAT,
+                    Ok(false) => LULL,
+                    Err(_) => break,
+                };
+                cx.background_executor().timer(rest).await;
+            }
+        }));
+    }
+
+    /// Tells the page's levels once and answers what keeps the analyser at work, `None` while no
+    /// page shows a visualizer or nothing is heard on this computer.
+    fn hear(&self, cx: &App) -> Option<Listening> {
+        let server = self.server.as_ref().filter(|server| server.pages() > 0)?;
+        self.dressed.as_ref()?.visual.as_ref()?;
+        let Some(spectrum) = self.playback.read(cx).spectrum(cx) else {
+            server.levels([&[], &[]]);
+            return None;
+        };
+        let listening = spectrum.listen();
+        server.levels([&spectrum.left(), &spectrum.right()]);
+        Some(listening)
+    }
+
     /// Tells the page how to look, when that changed.
     fn dress(&mut self, cx: &App) {
         let Some(server) = &self.server else {
@@ -328,11 +379,16 @@ impl StreamPage {
             border: chosen.border,
             motion: chosen.motion,
             lyrics: chosen.lyrics,
-            pop: Pop::of(self.playback.read(cx).lyrics_style(cx)).map(|pop| broadcast::Pop {
-                length: pop.secs() * 1000.,
-                smooth: pop.smooth(),
-                keys: pop.keys(),
-            }),
+            pop: self
+                .playback
+                .read(cx)
+                .lyrics_pop(cx)
+                .map(|pop| broadcast::Pop {
+                    length: pop.secs() * 1000.,
+                    smooth: pop.smooth(),
+                    keys: pop.keys(),
+                }),
+            visual: self.visual(cx),
             hides: chosen.hides,
             language: i18n::language().id().to_owned(),
             idle: t!("stream-idle").to_string(),
@@ -341,6 +397,22 @@ impl StreamPage {
             server.look(&look);
             self.dressed = Some(look);
         }
+    }
+
+    /// The visualizer of the song on show with the listener's knobs on it, for a page that has one.
+    fn visual(&self, cx: &App) -> Option<Visual> {
+        let style = self.playback.read(cx).visualizer_style(cx);
+        if !self.follows.visualizer || !style.shown() {
+            return None;
+        }
+        let tuning = self.settings.read(cx).visualizer_tuning(style);
+        let knobs = style.knobs().iter();
+        Some(Visual {
+            style: style.id(),
+            knobs: knobs
+                .map(|knob| (knob.id(), tuning.percent(*knob)))
+                .collect::<BTreeMap<_, _>>(),
+        })
     }
 
     /// Tells the page and the file about the song when another one is shown, then the time.

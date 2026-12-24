@@ -855,7 +855,8 @@ struct Subsonic {
 /// leap that overshoots and settles in a few wobbles. Ripple is a slow, soft hop. Spring leaps
 /// harder and rings longer. Glow lifts nothing and lights the letter instead. Snap is a short tick.
 /// Pulse swells in place, Float rises slowly, Jelly squashes and stretches, Flash is a quick
-/// light, Heartbeat beats twice and Drop dips under its line first.
+/// light, Heartbeat beats twice and Drop dips under its line first. Own is one of these with the
+/// listener's knobs on it, see `AppSettings::lyrics_pop`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LyricsStyle {
     #[default]
@@ -871,10 +872,11 @@ pub enum LyricsStyle {
     Flash,
     Heartbeat,
     Drop,
+    Own,
 }
 
 impl LyricsStyle {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::AppleMusic,
         Self::Bounce,
         Self::Ripple,
@@ -887,6 +889,7 @@ impl LyricsStyle {
         Self::Flash,
         Self::Heartbeat,
         Self::Drop,
+        Self::Own,
     ];
 
     pub fn id(self) -> &'static str {
@@ -903,6 +906,7 @@ impl LyricsStyle {
             Self::Flash => "flash",
             Self::Heartbeat => "heartbeat",
             Self::Drop => "drop",
+            Self::Own => "own",
         }
     }
 
@@ -919,6 +923,7 @@ impl LyricsStyle {
             "flash" => Self::Flash,
             "heartbeat" => Self::Heartbeat,
             "drop" => Self::Drop,
+            "own" => Self::Own,
             _ => Self::AppleMusic,
         }
     }
@@ -938,7 +943,13 @@ impl LyricsStyle {
             Self::Flash => i18n::t!("settings-lyrics-style-flash"),
             Self::Heartbeat => i18n::t!("settings-lyrics-style-heartbeat"),
             Self::Drop => i18n::t!("settings-lyrics-style-drop"),
+            Self::Own => i18n::t!("settings-lyrics-style-own"),
         }
+    }
+
+    /// Whether the style has a leap of its own, which the listener's can be built on.
+    pub fn leaps(self) -> bool {
+        !matches!(self, Self::AppleMusic | Self::Own)
     }
 
     /// Whether each letter pops as it is sung, instead of long syllables swelling.
@@ -1026,6 +1037,26 @@ struct Lyrics {
     panel_scale: f32,
     fullscreen_scale: f32,
     romanization: RomanizationScripts,
+    own: OwnLyrics,
+}
+
+/// The `[lyrics.own]` table: the listener's own lyrics style.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+struct OwnLyrics {
+    /// The style whose leap it is built on, by its id.
+    motion: String,
+    /// The knobs turned away from 100 percent, by their ids.
+    knobs: BTreeMap<String, u16>,
+}
+
+impl Default for OwnLyrics {
+    fn default() -> Self {
+        Self {
+            motion: LyricsStyle::Bounce.id().to_owned(),
+            knobs: BTreeMap::new(),
+        }
+    }
 }
 
 /// The `[spotify]` table: spotify Connect.
@@ -1100,6 +1131,8 @@ pub struct StreamSettings {
     pub motion: bool,
     /// Whether a line of lyrics is shown besides the song.
     pub lyrics: bool,
+    /// Whether the visualizer chosen for the song moves behind the words.
+    pub visualizer: bool,
     /// Whether the page and the file empty while the song is paused.
     pub hides: bool,
     /// Whether the song is written to a text file.
@@ -1457,6 +1490,7 @@ impl Default for Lyrics {
             panel_scale: DEFAULT_LYRICS_SCALE,
             fullscreen_scale: DEFAULT_LYRICS_SCALE,
             romanization: RomanizationScripts::default(),
+            own: OwnLyrics::default(),
         }
     }
 }
@@ -1522,6 +1556,7 @@ impl Default for StreamSettings {
             border: true,
             motion: true,
             lyrics: true,
+            visualizer: false,
             hides: true,
             file: false,
         }
@@ -3185,6 +3220,50 @@ impl AppSettings {
 
     pub fn set_lyrics_style(&mut self, style: LyricsStyle, cx: &mut Context<Self>) {
         self.values.lyrics.style = style.id().to_owned();
+        self.schedule_save(cx);
+    }
+
+    /// How the letters move in `style`, `None` for Apple Music's, where they do not pop.
+    pub fn lyrics_pop(&self, style: LyricsStyle) -> Option<crate::Pop> {
+        match style {
+            LyricsStyle::Own => crate::Pop::of(self.own_lyrics_motion())
+                .map(|pop| pop.turned(|knob| self.own_lyrics_knob(knob))),
+            style => crate::Pop::of(style),
+        }
+    }
+
+    /// The style whose leap the listener's own is built on.
+    pub fn own_lyrics_motion(&self) -> LyricsStyle {
+        let motion = LyricsStyle::from_id(&self.values.lyrics.own.motion);
+        match motion.leaps() {
+            true => motion,
+            false => LyricsStyle::Bounce,
+        }
+    }
+
+    pub fn set_own_lyrics_motion(&mut self, motion: LyricsStyle, cx: &mut Context<Self>) {
+        self.values.lyrics.own.motion = motion.id().to_owned();
+        self.schedule_save(cx);
+    }
+
+    /// Where `knob` of the listener's own style stands, in percent.
+    pub fn own_lyrics_knob(&self, knob: crate::LyricsKnob) -> u16 {
+        let turned = self.values.lyrics.own.knobs.get(knob.id());
+        turned.copied().unwrap_or(100)
+    }
+
+    /// Turns `knob` of the listener's own style. One turned back to 100 percent is forgotten.
+    pub fn set_own_lyrics_knob(
+        &mut self,
+        knob: crate::LyricsKnob,
+        percent: u16,
+        cx: &mut Context<Self>,
+    ) {
+        let knobs = &mut self.values.lyrics.own.knobs;
+        match percent {
+            100 => knobs.remove(knob.id()),
+            _ => knobs.insert(knob.id().to_owned(), percent),
+        };
         self.schedule_save(cx);
     }
 

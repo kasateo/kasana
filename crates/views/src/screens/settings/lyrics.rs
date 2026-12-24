@@ -6,7 +6,7 @@ use gpui::{
 use i18n::t;
 use music::WritingSystem;
 use router::{Destination, SettingsPage, navigate};
-use state::{AppSettings, LYRICS_SOURCES};
+use state::{AppSettings, LYRICS_SOURCES, LyricsKnob, LyricsStyle};
 use ui::{
     ActiveTheme as _, Button, Ghost, Label, MAX_LYRICS_SCALE, MIN_LYRICS_SCALE, MenuItem, Picker,
     Switch, drop_gap, drop_marker, grip, tabular,
@@ -35,7 +35,14 @@ impl SettingsView {
         if !self.settings.read(cx).lyrics_enabled() {
             return groups;
         }
-        groups.push(Group::new("settings-group-lyrics-style").rows([Slot::LyricsStyle]));
+        let own = self.settings.read(cx).lyrics_style() == LyricsStyle::Own;
+        let knobs =
+            std::iter::once(Slot::LyricsMotion).chain(LyricsKnob::ALL.map(Slot::LyricsKnob));
+        groups.push(
+            Group::new("settings-group-lyrics-style")
+                .rows([Slot::LyricsStyle])
+                .rows(knobs.filter(|_| own)),
+        );
         groups.push(Group::new("settings-group-lyrics-motion").rows([
             Slot::Karaoke,
             Slot::BlurLyrics,
@@ -398,7 +405,7 @@ impl SettingsView {
         let chosen = self.settings.read(cx).lyrics_style();
         let picker = Picker::new("lyrics-style", &self.popovers, chosen.label())
             .width(Picker::NARROW)
-            .items(state::LyricsStyle::ALL.map(|style| {
+            .items(LyricsStyle::ALL.map(|style| {
                 MenuItem::new(style.id(), style.label())
                     .selected(style == chosen)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -410,6 +417,39 @@ impl SettingsView {
             }));
 
         Row::picker(t!("settings-lyrics-style"), picker).into_any_element()
+    }
+
+    /// The style whose leap the listener's own is built on.
+    pub(super) fn lyrics_motion_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chosen = self.settings.read(cx).own_lyrics_motion();
+        let motions = LyricsStyle::ALL.into_iter().filter(|style| style.leaps());
+        let picker = Picker::new("lyrics-motion", &self.popovers, chosen.label())
+            .width(Picker::NARROW)
+            .items(motions.map(|motion| {
+                MenuItem::new(motion.id(), motion.label())
+                    .selected(motion == chosen)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.settings.update(cx, |settings, cx| {
+                            settings.set_own_lyrics_motion(motion, cx)
+                        });
+                        this.popovers.close();
+                        cx.notify();
+                    }))
+            }));
+
+        Row::picker(t!("settings-lyrics-motion"), picker).into_any_element()
+    }
+
+    /// One knob of the listener's own lyrics style.
+    pub(super) fn lyrics_knob_row(&self, knob: LyricsKnob, cx: &mut Context<Self>) -> AnyElement {
+        self.percent_row(
+            format!("lyrics-{}", knob.id()),
+            knob.label(),
+            self.settings.read(cx).own_lyrics_knob(knob),
+            knob.range(),
+            move |settings, percent, cx| settings.set_own_lyrics_knob(knob, percent, cx),
+            cx,
+        )
     }
 
     pub(super) fn scroll_plain_lyrics_row(&self, cx: &mut Context<Self>) -> AnyElement {

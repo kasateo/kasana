@@ -340,8 +340,13 @@ impl SettingsView {
             fn(&StreamSettings) -> bool,
             fn(&mut StreamSettings, bool),
         );
-        const PARTS: [Part; 8] = [
+        const PARTS: [Part; 9] = [
             ("lyrics", |s| s.lyrics, |s, on| s.lyrics = on),
+            (
+                "visualizer",
+                |s| s.visualizer,
+                |s, on| s.visualizer = on,
+            ),
             ("artist", |s| s.artist, |s, on| s.artist = on),
             ("progress", |s| s.progress, |s, on| s.progress = on),
             ("times", |s| s.times, |s, on| s.times = on),

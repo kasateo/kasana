@@ -61,7 +61,7 @@ struct Look {
     blur: bool,
     scripts: Option<RomanizationScripts>,
     /// How the letters move, which the sample plays live in a loop.
-    style: state::LyricsStyle,
+    pop: Option<state::Pop>,
 }
 
 impl LyricsPreview {
@@ -96,7 +96,7 @@ impl Render for LyricsPreview {
         let look = Look {
             karaoke: settings.karaoke_lyrics(),
             blur: settings.blur_lyrics(),
-            style: settings.lyrics_style(),
+            pop: settings.lyrics_pop(settings.lyrics_style()),
             scripts: settings
                 .romanized_lyrics()
                 .then(|| settings.romanization_scripts()),
@@ -159,7 +159,8 @@ fn lines(
                 karaoke: look.karaoke,
                 scripts: look.scripts,
                 haze,
-                style: (sung && ui::effects()).then_some(look.style),
+                live: sung && ui::effects(),
+                pop: look.pop,
             },
             inner,
             position,

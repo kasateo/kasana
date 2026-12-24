@@ -203,6 +203,7 @@ struct Sent {
     lines: Option<u64>,
     clock: Option<u64>,
     cover: Option<u64>,
+    levels: Option<u64>,
 }
 
 impl Sent {
@@ -234,6 +235,8 @@ impl Sent {
             clock.now().as_millis()
         );
         put("clock", &mut self.clock, feed.clock.version, &clock);
+        let levels = &feed.levels;
+        put("levels", &mut self.levels, levels.version, &levels.value);
         events
     }
 }
@@ -388,6 +391,14 @@ mod tests {
         let next = until(&mut page, "event: lines").await;
         assert!(next.contains("Two\\nlines") && next.contains("event: cover\ndata: null"));
         assert!(!next.contains("event: look"));
+
+        // the same levels again are nothing to tell
+        server.levels([&[0.5, 2.], &[0., 0.254]]);
+        until(&mut page, "event: levels\ndata: [[50,100],[0,25]]").await;
+        server.levels([&[0.5, 2.], &[0., 0.254]]);
+        server.clock(false, Duration::ZERO);
+        let quiet = until(&mut page, "event: clock").await;
+        assert!(!quiet.contains("event: levels"));
         assert_eq!(server.pages(), 1);
         drop(page);
     }

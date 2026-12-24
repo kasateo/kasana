@@ -7,10 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.2.8
+
 ### Added
 
 - The OBS page sings in the lyrics style you chose.
 - A lyrics style and a visualizer of its own for any song.
+- Your own lyrics style, with controls for height, size, glow and speed.
+- The visualizer can move behind the words on the OBS page.
 
 ### Changed
 
