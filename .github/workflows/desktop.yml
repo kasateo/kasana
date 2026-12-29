@@ -52,7 +52,7 @@ jobs:
           scripts/install-licenses.sh "$stage/share/licenses/kasana"
           tar -czf "dist/$stage.tar.gz" "$stage"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-x86_64
           path: dist/*
@@ -108,7 +108,7 @@ jobs:
           codesign --force --deep --sign - --entitlements assets/macos/kasana.entitlements "$app"
           ditto -c -k --keepParent "$app" "dist/Kasana-$version-macos-${{ matrix.arch }}.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-${{ matrix.arch }}
           path: dist/*.zip
