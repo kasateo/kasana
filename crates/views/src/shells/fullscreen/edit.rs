@@ -412,9 +412,9 @@ impl FullscreenView {
                 }
                 dozing(div().child(self.pill(cx)), hide).into_any_element()
             }
-            FsElement::Panel => match self.panel {
+            FsElement::Panel => match self.shown_panel() {
                 Some(_) => {
-                    let lyrics = self.panel == Some(SideTab::Lyrics);
+                    let lyrics = self.shown_panel() == Some(SideTab::Lyrics);
                     let perch = self.aside.update(cx, |aside, cx| aside.perch(window, cx));
                     div()
                         .relative()

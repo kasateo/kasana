@@ -19,7 +19,7 @@ use input::{
 use router::{Destination, navigate};
 use state::{
     Align, AppSettings, Cover, EditMode, FsElement, FullscreenControlsAutohide, Playback,
-    PlaybackState, Queue, SideTab, Kasana,
+    LyricsState, PlaybackState, Queue, SideTab, Kasana,
 };
 use ui::{
     ActiveTheme as _, Artwork, Badge, Button, Flight, Label, Motion, Motioned as _, Popup, Room,
@@ -198,6 +198,8 @@ pub struct FullscreenView {
     /// The Sessions picker below `Room::Wide`, where the player bar has its own.
     sessions: Entity<SessionsButton>,
     over_volume: Option<f32>,
+    /// The song has no words that run with it, so the lyrics panel is not drawn at all.
+    wordless: bool,
     /// Custom: the freeform layout. The queue, for the next song widget.
     queue: Entity<Queue>,
     /// The panels of the lyrics and the queue widgets, apart from the one the tabs switch.
@@ -326,6 +328,16 @@ impl FullscreenView {
         // has to hear when it comes or goes.
         cx.subscribe(&aside, |_, _, _: &PerchMoved, cx| cx.notify())
             .detach();
+        let lyrics = Kasana::global(cx).lyrics.clone();
+        cx.observe(&lyrics, |this: &mut Self, _, cx| {
+            let none = wordless(cx);
+            if none != this.wordless {
+                this.wordless = none;
+                this.sync_aside(cx);
+                this.redraw(cx);
+            }
+        })
+        .detach();
         let visualizer = VisualizerDrive::default();
         let spectrum = cx.new(|_| SpectrumView::new(visualizer.clone()));
         visualizer.draw_through(spectrum.entity_id());
@@ -380,6 +392,7 @@ impl FullscreenView {
             volume_bar: ScrubberState::new("fullscreen-volume"),
             sessions: cx.new(SessionsButton::new),
             over_volume: None,
+            wordless: wordless(cx),
             queue,
             lyrics_aside,
             queue_aside,
@@ -424,8 +437,14 @@ impl FullscreenView {
 
     /// Tells the panel whether it is drawn, which it is while the player is on show with a panel
     /// open or one fading out, so a hidden one stops redrawing as the song moves on.
+    /// The panel as it is drawn: the one chosen, unless it is the lyrics and there are none to show.
+    pub(crate) fn shown_panel(&self) -> Option<SideTab> {
+        self.panel
+            .filter(|panel| !(*panel == SideTab::Lyrics && self.wordless))
+    }
+
     fn sync_aside(&self, cx: &mut Context<Self>) {
-        let shown = self.on_show && (self.panel.is_some() || self.leaving.is_some());
+        let shown = self.on_show && (self.shown_panel().is_some() || self.leaving.is_some());
         self.aside
             .update(cx, |aside, cx| aside.set_shown(shown, cx));
         // Custom: the lyrics and queue widgets draw only on a customised canvas that shows them.
@@ -435,7 +454,9 @@ impl FullscreenView {
             (FsElement::Lyrics, &self.lyrics_aside),
             (FsElement::Queue, &self.queue_aside),
         ] {
-            let shown = free && layout.visible(element);
+            let shown = free
+                && layout.visible(element)
+                && !(element == FsElement::Lyrics && self.wordless);
             aside.update(cx, |aside, cx| aside.set_shown(shown, cx));
         }
     }
@@ -586,7 +607,7 @@ impl FullscreenView {
             || cx.has_active_drag()
             || CardMenu::open(cx)
             || self.sessions.read(cx).open()
-            || (self.panel.is_some() && self.aside.read(cx).menu_open(cx))
+            || (self.shown_panel().is_some() && self.aside.read(cx).menu_open(cx))
             || Kasana::global(cx).devices.read(cx).invite().is_some()
     }
 
@@ -610,13 +631,13 @@ impl FullscreenView {
         if self.free {
             return self.free_cover;
         }
-        Room::of(window.viewport_size().width).fits(Room::Wide) || self.panel.is_none()
+        Room::of(window.viewport_size().width).fits(Room::Wide) || self.shown_panel().is_none()
     }
 
     /// Whether the bar along the bottom gives its cover's place to the title, which it does
     /// below `Room::Wide` on the artwork tab, where the big cover shows the same art.
     pub(crate) fn tucks_cover(&self, window: &Window) -> bool {
-        !self.free && !Room::of(window.viewport_size().width).fits(Room::Wide) && self.panel.is_none()
+        !self.free && !Room::of(window.viewport_size().width).fits(Room::Wide) && self.shown_panel().is_none()
     }
 
     /// How much of its place beside the title the bar's cover keeps, given how much of the tab
@@ -628,7 +649,7 @@ impl FullscreenView {
         if ShellSwap::global(cx).phase != Phase::Settled {
             return PlayerBar::cover_room(cx);
         }
-        match self.panel {
+        match self.shown_panel() {
             Some(_) if self.landing => 1. - hidden,
             Some(_) => 1.,
             None if self.switch.is_some() => hidden,
@@ -657,7 +678,7 @@ impl FullscreenView {
     /// rest-expiry time, so no subscription is needed: a parked pointer simply
     /// re-arms the timer instead of letting the chrome go idle under it.
     fn scrollbar_held(&self, cx: &App) -> bool {
-        self.panel.is_some() && self.aside.read(cx).scrollbar_active(cx)
+        self.shown_panel().is_some() && self.aside.read(cx).scrollbar_active(cx)
     }
 
     fn flip(&mut self, awake: bool) {
@@ -1187,7 +1208,7 @@ impl FullscreenView {
                         .cursor_pointer()
                         .on_click(move |_, _, cx| open_album(album.as_str(), cx))
                 })
-                .child(self.strip_cover(track, side, self.landing || self.panel.is_none()))
+                .child(self.strip_cover(track, side, self.landing || self.shown_panel().is_none()))
                 .children(members::picked_by(cx).filter(|_| room > 0.).map(|added| {
                     jam::stamp("strip-adder", &added, side, theme.background, window)
                 }));
@@ -1835,7 +1856,7 @@ impl Shell for FullscreenView {
                 PlayerBar::strip_height(window, cx) + px(PILL_LIFT) + Self::pill_height(cx),
             );
         }
-        if self.panel.is_none() {
+        if self.shown_panel().is_none() {
             // The dock's band runs well above the controls in it, so the toasts stand on the
             // controls as measured once they have drawn.
             let natural = self.dock_natural.get();
@@ -1932,6 +1953,7 @@ impl Render for FullscreenView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
         let me = cx.entity_id();
+        self.wordless = wordless(cx);
         // The cover's flight reports its zoom as it prepaints, after the artwork read it.
         let zoomed = self.cover_zoom.get();
         let viewport = window.viewport_size();
@@ -1948,7 +1970,7 @@ impl Render for FullscreenView {
         self.tick_clock(self.free && fs.visible(FsElement::Clock), cx);
         let room = Room::of(viewport.width);
         let narrow = !room.fits(Room::Wide);
-        let split = !narrow && self.panel.is_some();
+        let split = !narrow && self.shown_panel().is_some();
         self.watch(window, cx);
         // The zone along the bottom is gone from `Room::Wide` up and never says the pointer left.
         if !narrow || self.free {
@@ -1988,7 +2010,7 @@ impl Render for FullscreenView {
         // never seeded from a place they no longer have. The rest record themselves as they paint.
         if editing {
             let mut bounds = self.free_bounds.borrow_mut();
-            if self.panel.is_none() {
+            if self.shown_panel().is_none() {
                 bounds.remove(&FsElement::Panel);
             }
             if narrow {
@@ -2037,7 +2059,7 @@ impl Render for FullscreenView {
         // where the bar along the bottom starts, and over the pill floating on it while the
         // cover is on show.
         let pill = Self::pill_height(cx);
-        let foot = match (narrow, self.panel.is_some()) {
+        let foot = match (narrow, self.shown_panel().is_some()) {
             (false, _) => Self::deck_foot(window, cx),
             (true, true) => PlayerBar::strip_height(window, cx),
             (true, false) => PlayerBar::strip_height(window, cx) + pill + px(PILL_LIFT * 2.),
@@ -2079,7 +2101,7 @@ impl Render for FullscreenView {
         // animate only the fixed large raster surface in the compositor.
         let side = snapped(near, window);
         let raster_side = snapped(far, window);
-        let staged = self.panel.is_none() || split;
+        let staged = self.shown_panel().is_none() || split;
         // The column settles by half of what the dock gives up and the meta by half of what the
         // cover grows, both straight along `hide` to a rest that sits on the device grid.
         let settle = |rest: Pixels| snapped(rest, window) * hide;
@@ -2094,7 +2116,7 @@ impl Render for FullscreenView {
             .settings
             .read(cx)
             .visualizer_screens()
-            .contains(self.panel)
+            .contains(self.shown_panel())
             && style.shown()
             && self.playback.read(cx).steered(cx).is_none();
         match visualizer_on
@@ -2139,7 +2161,7 @@ impl Render for FullscreenView {
         // comes from `root_origin`.
         let root = Bounds::new(self.root_origin.get(), self.root_bounds.get().size);
         let over =
-            self.panel.is_some() && visualizer_presence > 0. && root.size.height > Pixels::ZERO;
+            self.shown_panel().is_some() && visualizer_presence > 0. && root.size.height > Pixels::ZERO;
         let mut spectrum: Vec<AnyElement> = Vec::new();
         if visualizer_presence > 0. {
             let look = SpectrumLook {
@@ -2227,7 +2249,7 @@ impl Render for FullscreenView {
         // The panel's scrollbar runs down its right edge, which the corner's leave button
         // stands over from `Room::Wide` up, so the bar stops at the corner's top. A closed panel
         // keeps the clearance while it fades out where it stood.
-        let clearance = match narrow || (self.panel.is_none() && leaving.is_none()) {
+        let clearance = match narrow || (self.shown_panel().is_none() && leaving.is_none()) {
             true => Pixels::ZERO,
             false => {
                 let corner = self.root_origin.get().y
@@ -2239,8 +2261,8 @@ impl Render for FullscreenView {
         };
         self.aside
             .update(cx, |aside, cx| aside.set_bar_clearance(clearance, cx));
-        let lyrics = self.panel == Some(SideTab::Lyrics);
-        let perch = match self.panel.is_some() {
+        let lyrics = self.shown_panel() == Some(SideTab::Lyrics);
+        let perch = match self.shown_panel().is_some() {
             true => self.aside.update(cx, |aside, cx| aside.perch(window, cx)),
             false => None,
         };
@@ -2263,7 +2285,7 @@ impl Render for FullscreenView {
             // A panel the pill closed fades out where it stood while the cover takes the middle.
             // It goes under the visualizer and its band, which blur and cover it as they did
             // while it was open.
-            .when_some(leaving.filter(|_| self.panel.is_none()), |this, left| {
+            .when_some(leaving.filter(|_| self.shown_panel().is_none()), |this, left| {
                 let at = self.panel_bounds.get();
                 let origin = at.origin - self.root_origin.get();
                 this.child(
@@ -2342,7 +2364,7 @@ impl Render for FullscreenView {
                         })
                         .into_any_element()
                 });
-                let panel = self.panel.is_some().then(|| {
+                let panel = self.shown_panel().is_some().then(|| {
                     div()
                         .id("fullscreen-panel")
                         .relative()
@@ -2570,4 +2592,12 @@ fn clock_width(text: SharedString, size: Pixels, window: &Window) -> Pixels {
         .text_system()
         .shape_line(text, size, &[run], None)
         .width
+}
+
+/// Whether there is nothing to sing along to: no lyrics, an instrumental, text without timing, or
+/// a lookup that has not found any yet.
+fn wordless(cx: &App) -> bool {
+    let lyrics = Kasana::global(cx).lyrics.read(cx);
+    *lyrics.state() != LyricsState::Ready
+        || !lyrics.current().is_some_and(|hit| hit.lyrics.synced())
 }

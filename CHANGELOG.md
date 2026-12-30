@@ -41,6 +41,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tidal albums on High and Low quality play without a gap.
 - Plain lyrics scroll smoothly.
 - Touchpad volume swipes turn gently and follow natural scrolling.
+- The fullscreen player shows no lyrics panel for instrumentals, untimed text or songs without lyrics.
 
 ## 0.2.9
 
