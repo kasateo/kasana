@@ -1,7 +1,7 @@
 mod auth;
 mod eq_ffi;
 #[path = "../../sound/src/equalizer/mod.rs"]
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 mod equalizer;
 mod lyrics;
 mod playlists;
