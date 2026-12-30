@@ -204,6 +204,7 @@ pub(crate) fn account(
         token,
         device_id: device_id.to_owned(),
         server_name: None,
+        name: None,
     })
 }
 
@@ -823,7 +824,7 @@ impl MusicApi for JellyfinClient {
             monthly_listeners: None,
             followers: None,
             top_tracks,
-            albums,
+            albums: music::newest_first(albums),
         })
     }
 
@@ -1289,7 +1290,7 @@ impl MusicApi for JellyfinClient {
     }
 
     /// What the user played lately, songs picked from what they play most and at random, and
-    /// shelves of new, favorite and most played albums and their playlists.
+    /// shelves of the newest, latest added, favorite and most played albums and their playlists.
     async fn home(&self) -> Result<HomeFeed> {
         let songs = |query: Query| async move {
             self.list(query)
@@ -1313,7 +1314,7 @@ impl MusicApi for JellyfinClient {
                 })
                 .unwrap_or_default()
         };
-        let (recent, frequent, random, latest, favorites, playlists) = tokio::join!(
+        let (recent, frequent, random, latest, newest, favorites, playlists) = tokio::join!(
             songs(
                 Query::kind("Audio")
                     .with("Filters", "IsPlayed")
@@ -1332,6 +1333,11 @@ impl MusicApi for JellyfinClient {
                     .limit(HOME_SONGS)
             ),
             self.latest_albums(),
+            albums(
+                Query::kind("MusicAlbum")
+                    .newest("PremiereDate,ProductionYear,SortName")
+                    .limit(HOME_SHELF)
+            ),
             albums(
                 Query::kind("MusicAlbum")
                     .favorites()
@@ -1371,6 +1377,7 @@ impl MusicApi for JellyfinClient {
             .map(GenreItem::Playlist)
             .collect();
         let sections = [
+            shelf("home-newest-releases", newest),
             shelf("home-recently-added", latest),
             shelf("home-most-played", most_played),
             shelf("home-favorite-albums", favorites),
@@ -1727,6 +1734,7 @@ mod tests {
                 token: "secret-token".to_owned(),
                 device_id: "kasana-test".to_owned(),
                 server_name: None,
+                name: None,
             })
         }
     }

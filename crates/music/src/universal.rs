@@ -41,19 +41,52 @@ pub fn song_link(isrc: &Isrc) -> String {
 
 /// Asks sono.rs for the universal link of `lookup`. `address`, the item's link on a public
 /// service, finds it exactly, and its name is asked otherwise. A song whose ISRC is known needs
-/// no request.
+/// no request without an address. With one the server is still asked, since a service can file a
+/// hidden copy of a song under an ISRC no other service knows, and the song's own ISRC stands in
+/// when the server cannot be reached.
 pub async fn resolve(lookup: Lookup, address: Option<String>) -> Result<String> {
-    if let Lookup::Song(SongRef {
-        isrc: Some(isrc), ..
-    }) = &lookup
-    {
-        return Ok(song_link(isrc));
-    }
-    let (route, by_name) = lookup.by_name();
-    let query = match &address {
-        Some(address) => vec![("url", address.as_str())],
-        None => by_name,
+    let isrc = match &lookup {
+        Lookup::Song(song) => song.isrc.clone(),
+        _ => None,
     };
+    let Some(address) = address else {
+        return match isrc {
+            Some(isrc) => Ok(song_link(&isrc)),
+            None => ask(lookup.by_name()).await,
+        };
+    };
+    let (route, _) = lookup.by_name();
+    let found = ask((route, vec![("url", address.as_str())])).await;
+    match (found, isrc) {
+        (Err(error), Some(isrc)) => {
+            log::warn!("links: sono.rs cannot find {address}: {error:#}");
+            Ok(song_link(&isrc))
+        }
+        (found, _) => found,
+    }
+}
+
+/// Has sono.rs look up what `link`, a universal link, shows on every service, so the page is ready
+/// for whoever opens it. An app calls it as the link is copied or shared, beside handing it over. A
+/// failure is only logged, since the page then looks everything up itself.
+pub async fn warm(link: String) {
+    let Some(address) = answer_of(&link) else {
+        return;
+    };
+    let asked = tls::client().get(address).timeout(TIMEOUT).send().await;
+    if let Err(error) = asked.and_then(|answer| answer.error_for_status()) {
+        log::debug!("links: sono.rs cannot prepare {link}: {error:#}");
+    }
+}
+
+/// Where the answer the page `link` draws comes from, or nothing for an address elsewhere.
+fn answer_of(link: &str) -> Option<String> {
+    let path = link.strip_prefix(PAGE)?;
+    path.starts_with('/').then(|| format!("{API}{path}"))
+}
+
+/// The page sono.rs names for what `query` finds on `route`.
+async fn ask((route, query): (&'static str, Vec<(&'static str, &str)>)) -> Result<String> {
     #[derive(Deserialize)]
     struct Found {
         page: String,
@@ -62,10 +95,27 @@ pub async fn resolve(lookup: Lookup, address: Option<String>) -> Result<String> 
         .get(format!("{API}/{route}"))
         .timeout(TIMEOUT)
         .query(&query)
+        // the whole answer waits for the slowest service, the page is known long before
+        .query(&[("only", "page")])
         .send()
         .await?
         .error_for_status()?
         .json()
         .await?;
     Ok(found.page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_universal_link_has_an_answer_to_prepare() {
+        assert_eq!(
+            answer_of("https://sono.rs/t?url=https%3A%2F%2Ftidal.com%2Ftrack%2F1").as_deref(),
+            Some("https://api.sono.rs/t?url=https%3A%2F%2Ftidal.com%2Ftrack%2F1")
+        );
+        assert_eq!(answer_of("https://sono.rs.example/t/USF281621003"), None);
+        assert_eq!(answer_of("https://tidal.com/track/1"), None);
+    }
 }

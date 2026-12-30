@@ -23,6 +23,10 @@ pub struct Credentials {
     /// is next opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_name: Option<String>,
+    /// The name the user gave the connection, which the account goes by in place of the
+    /// server's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// A fresh device id, made once per sign-in.
@@ -48,7 +52,7 @@ pub fn header(device: &str, device_id: &str, token: Option<&str>) -> String {
         "MediaBrowser Client=\"{CLIENT}\", Device=\"{}\", DeviceId=\"{}\", Version=\"{}\"",
         escape::component(device),
         escape::component(device_id),
-        escape::component(env!("CARGO_PKG_VERSION")),
+        escape::component(agent::version()),
     );
     if let Some(token) = token {
         header.push_str(&format!(", Token=\"{}\"", escape::component(token)));
@@ -79,6 +83,7 @@ pub fn load(slug: &str) -> Option<Credentials> {
     let bytes = std::fs::read(path(slug)).ok()?;
     let mut credentials: Credentials = serde_json::from_slice(&bytes).ok()?;
     credentials.server = normalize_server(&credentials.server).ok()?;
+    music::picture::trust(&credentials.server);
     match credentials.user_id.is_empty() || credentials.token.is_empty() {
         true => None,
         false => Some(credentials),
@@ -86,6 +91,7 @@ pub fn load(slug: &str) -> Option<Credentials> {
 }
 
 pub fn store(slug: &str, stored: &Credentials) -> Result<()> {
+    music::picture::trust(&stored.server);
     let bytes =
         serde_json::to_vec_pretty(stored).context("cannot serialize jellyfin credentials")?;
     credentials::write(&path(slug), &bytes).context("cannot store jellyfin credentials")
@@ -107,7 +113,7 @@ mod tests {
             format!(
                 "MediaBrowser Client=\"Kasana\", Device=\"desk%20top\", DeviceId=\"kasana-1\", \
                  Version=\"{}\", Token=\"abc123\"",
-                env!("CARGO_PKG_VERSION")
+                agent::version()
             )
         );
     }

@@ -213,7 +213,6 @@ toast-sample-save-failed-detail = サーバーの応答: 503 Service Unavailable
 toast-sample-lasting = これは閉じるまで表示されたままです
 toast-sample-burst = トースト { $name } 番
 toast-scrobble-key-refused = { $name } が API キーを拒否しました
-toast-scrobble-key-refused-note = 2026年12月1日以降、Last.fm は Last.fm Pro アカウントのみを受け付けます。
 
 toast-folder-created = フォルダを作成しました
 toast-folder-renamed = フォルダ名を変更しました
@@ -271,3 +270,4 @@ toast-free-reset = Layout reset
 toast-free-saved = Layout “{ $name }” saved
 toast-free-applied = Layout “{ $name }” applied
 toast-track-copied = 曲の情報をコピーしました
+toast-scrobble-key-refused-note = 2026年12月1日以降、Last.fm は Last.fm Pro アカウントのみを受け付けます。

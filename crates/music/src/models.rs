@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::hash::Hash;
 use std::sync::Arc;
@@ -332,6 +333,23 @@ pub struct TrackMeta {
     /// and the other services answer through [`crate::features::AiMarks`].
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ai: bool,
+    /// The MusicBrainz release the file's tags name. Left out of a stored row when unknown.
+    #[serde(skip_serializing_if = "MusicBrainzRelease::is_empty")]
+    pub musicbrainz: MusicBrainzRelease,
+}
+
+/// The MusicBrainz release and release group a track's tags name, each empty when they name
+/// none. A cover lookup asks the Cover Art Archive for them before searching by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MusicBrainzRelease {
+    pub release: String,
+    pub group: String,
+}
+
+impl MusicBrainzRelease {
+    pub fn is_empty(&self) -> bool {
+        self.release.is_empty() && self.group.is_empty()
+    }
 }
 
 /// What a track with no [`TrackMeta`] reads as.
@@ -345,6 +363,10 @@ static NO_META: TrackMeta = TrackMeta {
     languages: Vec::new(),
     work: None,
     ai: false,
+    musicbrainz: MusicBrainzRelease {
+        release: String::new(),
+        group: String::new(),
+    },
 };
 
 impl TrackMeta {
@@ -501,8 +523,12 @@ pub struct RadioStation {
     pub address: String,
     /// The station's own website.
     pub homepage: Option<String>,
-    /// A picture of the station's logo, as a web address or a `file://` path.
+    /// The picture of the station's logo the listener picked, as a web address or a `file://`
+    /// path.
     pub cover: Option<String>,
+    /// The picture the server keeps for a station it lists, shown when the listener picked none.
+    /// Its address signs in to the server, so it never reaches the editor or an exported list.
+    pub server_cover: Option<String>,
 }
 
 impl RadioStation {
@@ -512,10 +538,22 @@ impl RadioStation {
         Track {
             id: Some(TrackId::Station(self.address.clone())),
             name: self.name.clone(),
-            cover: self.cover.as_deref().map(Arc::from),
+            cover: self.artwork().map(Arc::from),
             playable: true,
             ..Track::default()
         }
+    }
+
+    /// The picture to draw for the station: the listener's own, else the server's.
+    pub fn artwork(&self) -> Option<&str> {
+        self.cover.as_deref().or(self.server_cover.as_deref())
+    }
+
+    /// The station's website when it is one a browser opens. A server can name any address, a
+    /// file or another app's link included, so whatever opens the website reads it from here.
+    pub fn website(&self) -> Option<&str> {
+        let homepage = self.homepage.as_deref()?.trim();
+        crate::stations::on_web(homepage).then_some(homepage)
     }
 
     /// The host of the station's website, or of its stream when it names no website.
@@ -1100,6 +1138,7 @@ pub struct Artist {
     /// listeners. Left empty rather than zero when the provider does not say.
     pub followers: Option<u64>,
     pub top_tracks: Vec<Track>,
+    /// Releases of every kind together, in the order [`newest_first`] gives.
     pub albums: Vec<Album>,
     pub upcoming_release: Option<UpcomingRelease>,
 }
@@ -1112,10 +1151,20 @@ pub struct UpcomingRelease {
     pub release_at: i64,
 }
 
+/// Orders releases by release date, newest first. Releases of one day keep the order they came in
+/// and those without a date go last. A provider runs an artist's releases through it once every
+/// listing it read them from is put together.
+pub fn newest_first(mut albums: Vec<Album>) -> Vec<Album> {
+    albums.sort_by_key(|album| Reverse(album.release_date));
+    albums
+}
+
 /// What an artist page fills in once its overview is already on screen. Every list
 /// replaces what `MusicApi::artist` answered with, and an empty one leaves that part alone.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ArtistCatalogue {
+    /// Releases of every kind together. For an artist page they come in the order [`newest_first`]
+    /// gives, while the feed of new releases orders them itself.
     pub albums: Vec<Album>,
     pub top_tracks: Vec<Track>,
     /// What the artist guests on, from the provider's appears-on listing.
@@ -1130,6 +1179,20 @@ impl ArtistCatalogue {
             && self.top_tracks.is_empty()
             && self.appears_on.is_empty()
             && self.playlists.is_empty()
+    }
+
+    /// The catalogue without the releases that came out before `since`, and whether there were
+    /// any. One that names no full day stays.
+    pub fn released_since(mut self, since: jiff::civil::Date) -> (Self, bool) {
+        let count = self.albums.len() + self.appears_on.len();
+        let recent = |album: &Album| {
+            let day = album.release_date.and_then(ReleaseDate::full_day);
+            day.is_none_or(|day| day >= since)
+        };
+        self.albums.retain(recent);
+        self.appears_on.retain(recent);
+        let older = self.albums.len() + self.appears_on.len() < count;
+        (self, older)
     }
 }
 
@@ -1172,6 +1235,22 @@ impl Lyrics {
         match self {
             Self::Plain { text, .. } => text.trim().is_empty(),
             Self::Synced { lines } => lines.is_empty(),
+        }
+    }
+
+    /// The words of the whole sheet without timing, one sung line a line, backing vocals
+    /// included.
+    pub fn text(&self) -> String {
+        match self {
+            Self::Plain { text, .. } => text.clone(),
+            Self::Synced { lines } => lines
+                .iter()
+                .flat_map(|line| {
+                    std::iter::once(line.text.as_str())
+                        .chain(line.secondary.iter().map(|lane| lane.text.as_str()))
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
         }
     }
 
@@ -1255,6 +1334,9 @@ impl LyricsLane {
 #[serde(default)]
 pub struct RomanizedText {
     pub text: String,
+    /// The parts of `text` in order and when each is sung, for a line whose own words are timed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<LyricsWord>>,
     pub writing_system: WritingSystem,
 }
 
@@ -1556,6 +1638,7 @@ mod tests {
                 languages: vec!["en".to_owned()],
                 work: None,
                 ai: false,
+                musicbrainz: MusicBrainzRelease::default(),
             }
             .into(),
         }
@@ -1590,6 +1673,30 @@ mod tests {
                 .unwrap()
                 .contains(r#""moods":["#)
         );
+    }
+
+    #[test]
+    fn a_station_website_is_only_ever_on_the_web() {
+        let website = |homepage: &str| {
+            let station = RadioStation {
+                homepage: Some(homepage.to_owned()),
+                ..RadioStation::default()
+            };
+            station.website().map(str::to_owned)
+        };
+        for open in ["https://somafm.com/", "HTTP://somafm.com"] {
+            assert_eq!(website(open).as_deref(), Some(open));
+        }
+        for shut in [
+            "",
+            "somafm.com",
+            "file:///etc/passwd",
+            "smb://server/share",
+            r"\\server\share\radio.exe",
+            "javascript:https://somafm.com",
+        ] {
+            assert_eq!(website(shut), None, "{shut}");
+        }
     }
 
     #[test]

@@ -241,7 +241,6 @@ toast-sample-save-failed-detail = 伺服器返回了 503 Service Unavailable
 toast-sample-lasting = 此通知會一直保留，直到你關閉它
 toast-sample-burst = 第 { $name } 條通知
 toast-scrobble-key-refused = { $name } 拒絕了你的 API 金鑰
-toast-scrobble-key-refused-note = 自 2026 年 12 月 1 日起，Last.fm 僅接受 Last.fm Pro 帳號。
 # Radio and recent features
 toast-playlist-folder-unscanned = { $name } 不在你的音樂資料夾中
 toast-plan-refused = { $name } 需要付費方案才能播放音樂
@@ -284,3 +283,4 @@ toast-free-reset = Layout reset
 toast-free-saved = Layout “{ $name }” saved
 toast-free-applied = Layout “{ $name }” applied
 toast-track-copied = 已複製曲目資訊
+toast-scrobble-key-refused-note = 自 2026 年 12 月 1 日起，Last.fm 僅接受 Last.fm Pro 帳號。

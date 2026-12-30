@@ -18,6 +18,8 @@ queue-return-playing = 지금 재생 중인 곡으로 돌아가기
 # player bar
 player-nothing-playing = 재생 중인 곡 없음
 player-shuffle = 셔플
+player-shuffle-on = 셔플 켜짐
+player-shuffle-smart = 스마트 셔플
 player-repeat = 반복
 player-repeat-all = 전체 반복
 player-repeat-one = 한 곡 반복
@@ -186,6 +188,13 @@ likers-more = { $first }님, { $second }님 외 팔로우하는 { $others ->
     [one] 1명
    *[other] { $others }명
 }이 좋아함
+mini-player-title = Kasana 미니 플레이어
+mini-player-new = 미니 플레이어 열기
+mini-player-main = 메인 창 표시
+
+# the audio stream, as volume mixers list it
+output-stream-track = Kasana · { $title } - { $artists }
+output-stream-title = Kasana · { $title }
 queue-total = { $count ->
        *[other] { $count }곡, { $time }
 }
@@ -194,9 +203,6 @@ queue-shuffle-upcoming = 다음 곡들 셔플
 queue-dedupe = 중복된 곡 제거
 player-sleep = 취침 타이머
 player-ab-loop = A-B 구간 반복
-mini-player-title = Kasana 미니 플레이어
-mini-player-new = 미니 플레이어 열기
-mini-player-main = 메인 창 표시
 menu-queue-move-top = 재생 목록 맨 위로 이동
 menu-queue-move-bottom = 재생 목록 맨 끝으로 이동
 fs-edit-cover = 커버

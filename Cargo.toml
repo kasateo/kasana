@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.2.9"
+version = "0.2.10"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/kasateo/kasana"
@@ -18,7 +18,9 @@ webpki-roots = "1.0.12"
 tokio-util = { version = "0.7", features = ["codec"] }
 aes = "0.9"
 ctr = "0.10"
+agent = { path = "crates/agent" }
 apple = { path = "crates/apple" }
+archive = { path = "crates/archive" }
 artwork = { path = "crates/artwork" }
 broadcast = { path = "crates/broadcast" }
 cli = { path = "crates/cli" }
@@ -36,12 +38,13 @@ lyrics = { path = "crates/lyrics" }
 music = { path = "crates/music" }
 plex = { path = "crates/plex" }
 router = { path = "crates/router" }
+rooms = { path = "crates/rooms" }
 scrobble = { path = "crates/scrobble" }
 soloist = { path = "crates/soloist" }
 soundcloud = { path = "crates/soundcloud" }
 sound = { path = "crates/sound" }
 spotify = { path = "crates/spotify" }
-spotifyapis = { path = "crates/spotifyapis" }
+spotiffi = { path = "crates/spotiffi" }
 state = { path = "crates/state" }
 storage = { path = "crates/storage" }
 subsonic = { path = "crates/subsonic" }
@@ -81,8 +84,8 @@ fastrand = "2.5"
 futures = "0.3"
 gethostname = "1.1"
 fluent-bundle = "0.16"
-gpui = { git = "https://github.com/sonorahq/gpui", rev = "db57a0a9606b454484316940813be1b80ab10b35" }
-gpui_platform = { git = "https://github.com/sonorahq/gpui", rev = "db57a0a9606b454484316940813be1b80ab10b35", features = [
+gpui = { git = "https://github.com/sonorahq/gpui", rev = "6dbe4a7929853fe8487134943ef44ec88d9045dd" }
+gpui_platform = { git = "https://github.com/sonorahq/gpui", rev = "6dbe4a7929853fe8487134943ef44ec88d9045dd", features = [
     "font-kit",
     "wayland",
     "x11",
@@ -251,7 +254,7 @@ unic-langid = { version = "0.9", features = ["macros"] }
 unicode-bidi = "0.3"
 unicode-normalization = "0.1"
 unicode-segmentation = "1.13"
-ytmusic = { git = "https://github.com/sonorahq/ytmusic-rs", rev = "f625709" }
+ytmusic = { git = "https://github.com/sonorahq/ytmusic-rs", rev = "39751bd7ac1ebe015dae6595d9bcff9e3618f1dd" }
 
 percent-encoding = "2.3"
 prost = "0.14"
@@ -298,13 +301,19 @@ symphonia-format-mkv = { git = "https://github.com/sonorahq/Symphonia", rev = "b
 symphonia-format-ogg = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
 symphonia-format-riff = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
 # RustAudio/rodio#920, which moves rodio to Symphonia 0.6, with its seeks fixed to keep the channel
-# order and to end the track when a seek lands past what the demuxer can reach.
-rodio = { git = "https://github.com/sonorahq/rodio", rev = "aae5ad20127b258f293c1a073d3692bfa81c52ac" }
+# order and to end the track when a seek lands past what the demuxer can reach, the cpal stream
+# under a device sink handed out so the PulseAudio stream can be renamed, and a decoder's codec
+# parameters handed out so the signal path can name the codec.
+rodio = { git = "https://github.com/sonorahq/rodio", rev = "6af0170e8d9792a5ff1681087644bcc5eb544f2b" }
 # cpal 0.18.2 plus RustAudio/cpal#1409, which lets the PulseAudio host name the application and
 # its streams instead of `cpal-pulseaudio-<pid>`, so Discord's screen share and volume mixers see
 # Kasana, and an AVFoundation output on macOS, which Spatialize Stereo needs.
-cpal = { git = "https://github.com/sonorahq/cpal", rev = "d21e44efd9a99c420d57faf3e089be729a1d33fa" }
-opensubsonic = { git = "https://github.com/sonorahq/opensubsonic-rs", rev = "addaa7a4a17b796cc3b6d4bcdea2aa9559d6132c" }
+cpal = { git = "https://github.com/sonorahq/cpal", rev = "1be948b02370287ca34d83690c8f3405826de42e" }
+# pulseaudio 0.3.2 renaming a stream by its channel, which is how servers look it up, rather than
+# its sink-input index, so volume mixers can show the playing song. It also reads the negative
+# sink states pipewire-pulse sends for a sink in error, which otherwise fail the whole device list.
+pulseaudio = { git = "https://github.com/sonorahq/pulseaudio-rs", rev = "76a8baadf81ebe07b3fdef1bf8c67fb243477ca7" }
+opensubsonic = { git = "https://github.com/sonorahq/opensubsonic-rs", rev = "4033840b99116569af71ee5868f5ecc37e22c076" }
 
 [workspace.lints.clippy]
 redundant_clone = "warn"

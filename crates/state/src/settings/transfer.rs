@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
+use archive::files::replace;
 use gpui::Context;
 
-use super::{AppSettings, FileChanges, file, write_settings};
+use super::{AppSettings, FileChanges, file};
 
 impl AppSettings {
     /// Where `settings.toml` lives.
@@ -27,7 +28,7 @@ impl AppSettings {
     /// current settings stay.
     pub fn import_text(&mut self, text: &str, cx: &mut Context<Self>) -> Result<(), usize> {
         file::read(text)?;
-        if let Err(error) = write_settings(&self.path, text.as_bytes()) {
+        if let Err(error) = replace(&self.path, text.as_bytes()) {
             log::warn!("settings: cannot write {}: {error:#}", self.path.display());
             return Err(0);
         }
@@ -35,6 +36,7 @@ impl AppSettings {
             FileChanges {
                 settings: true,
                 themes: false,
+                profiles: false,
             },
             cx,
         );

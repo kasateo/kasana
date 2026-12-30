@@ -280,7 +280,6 @@ toast-sample-save-failed-detail = سرور پاسخ داد: 503 Service Unavaila
 toast-sample-lasting = این یکی تا وقتی خودتان ببندید می‌ماند
 toast-sample-burst = اعلان شماره { $name }
 toast-scrobble-key-refused = { $name } کلید API شما را رد کرد
-toast-scrobble-key-refused-note = از ۱ دسامبر ۲۰۲۶، Last.fm فقط حساب‌های Last.fm Pro را قبول می‌کند.
 
 toast-queue-no-duplicates = آهنگ تکراری‌ای در صف پخش نیست
 toast-queue-deduped = { $count ->
@@ -305,3 +304,4 @@ toast-free-reset = Layout reset
 toast-free-saved = Layout “{ $name }” saved
 toast-free-applied = Layout “{ $name }” applied
 toast-track-copied = اطلاعات آهنگ کپی شد
+toast-scrobble-key-refused-note = از ۱ دسامبر ۲۰۲۶، Last.fm فقط حساب‌های Last.fm Pro را قبول می‌کند.

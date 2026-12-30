@@ -358,3 +358,7 @@ duplicates-none = В вашей локальной медиатеке нет п�
 duplicates-summary = Треков, встречающихся больше одного раза: { $groups } (лишних копий: { $copies })
 duplicates-more = и ещё { $count }
 duplicates-hide = Скрыть лишние копии до следующего сканирования
+login-server-edit-title = Изменить сервер
+login-password-keep = Оставьте пустым, чтобы не менять пароль.
+login-connection-name = Название
+login-connection-name-hint = Домашний сервер

@@ -41,6 +41,13 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .unwrap_or_default()
 });
 
+/// The setup behind [`websocket`].
+static WEBSOCKET: LazyLock<Option<Arc<ClientConfig>>> = LazyLock::new(|| {
+    let mut config = CONFIG.clone()?;
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Some(Arc::new(config))
+});
+
 /// The platform verifier, made the first time a handshake needs it.
 struct Roots {
     provider: Arc<CryptoProvider>,
@@ -60,6 +67,13 @@ pub fn preconfigure(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
         Some(config) => builder.use_preconfigured_tls(config.clone()),
         None => builder,
     }
+}
+
+/// The shared TLS setup for a WebSocket, whose handshake needs HTTP/1.1. The certificates are
+/// checked by the system, since a phone keeps no root certificates in files. `None` leaves the
+/// caller to the setup of its own library.
+pub fn websocket() -> Option<Arc<ClientConfig>> {
+    WEBSOCKET.clone()
 }
 
 impl Roots {

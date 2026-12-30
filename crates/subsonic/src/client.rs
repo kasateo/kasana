@@ -164,6 +164,10 @@ pub struct Details {
     /// The track's ReplayGain, which OpenSubsonic servers such as Navidrome report and plain
     /// Subsonic servers do not.
     pub loudness: Option<Loudness>,
+    /// The bit rate of the file the server holds, in kilobits a second.
+    pub kbps: Option<u32>,
+    /// How many bytes that file is.
+    pub size: Option<u64>,
     /// The artist and title, which a plain download's file is named after.
     pub label: Option<String>,
 }
@@ -894,8 +898,9 @@ impl SubsonicClient {
         }
     }
 
-    /// An artist's picture: the image url the server names, or its cover art at `size`, the
-    /// list size for a card and `COVER_LARGE` only for the artist page's own header.
+    /// An artist's picture: the address the server names, or its cover art at `size`, the list size
+    /// for a card and `COVER_LARGE` only for the artist page's own header. An address elsewhere is
+    /// used only without cover art, since a server can name itself by one this app may not reach.
     fn artist_cover(
         &self,
         art: Option<&str>,
@@ -903,10 +908,20 @@ impl SubsonicClient {
         fallback: &str,
         size: i32,
     ) -> Option<String> {
-        if let Some(url) = image.filter(|url| !url.is_empty()) {
-            return Some(url.to_owned());
+        let art = art.filter(|id| !id.is_empty());
+        let here = |url: &str| {
+            url.strip_prefix(&self.server)
+                .is_some_and(|rest| rest.starts_with('/'))
+        };
+        match image.filter(|url| music::stations::on_web(url)) {
+            Some(url) if art.is_none() || here(url) => {
+                if !here(url) {
+                    music::picture::distrust(url);
+                }
+                Some(url.to_owned())
+            }
+            _ => self.cover_url(art.unwrap_or(fallback), size),
         }
-        self.cover_url(art.filter(|id| !id.is_empty()).unwrap_or(fallback), size)
     }
 
     /// Up to `SUGGESTIONS` of the artist's own albums in the chosen library, without the album
@@ -1109,7 +1124,7 @@ impl MusicApi for SubsonicClient {
             monthly_listeners: None,
             followers: None,
             top_tracks,
-            albums,
+            albums: music::newest_first(albums),
         })
     }
 
@@ -1117,9 +1132,7 @@ impl MusicApi for SubsonicClient {
     /// popularity ranking. Albums that fail to load are omitted.
     async fn artist_tracks(&self, artist_id: &str) -> Result<Vec<Track>> {
         let artist = self.artist(artist_id).await?;
-        let mut albums = artist.albums;
-        albums.sort_by_key(|album| std::cmp::Reverse(album.year));
-        let reads: Vec<_> = stream::iter(albums)
+        let reads: Vec<_> = stream::iter(artist.albums)
             .map(|album| async move { (self.album_tracks(album.id.as_str()).await, album.name) })
             .buffered(ALBUM_READS)
             .collect()
@@ -2022,6 +2035,8 @@ impl ServerShares for SubsonicClient {
 
 #[async_trait]
 impl RadioStations for SubsonicClient {
+    /// The server's stations. Navidrome names the image uploaded for one by `coverArt`, and an
+    /// empty one when there is none.
     async fn radio_stations(&self) -> Result<Vec<RadioStation>> {
         let stations = self
             .client
@@ -2032,6 +2047,10 @@ impl RadioStations for SubsonicClient {
         Ok(stations
             .into_iter()
             .map(|station| RadioStation {
+                server_cover: station
+                    .cover_art
+                    .filter(|art| !art.is_empty())
+                    .and_then(|art| self.cover_url(&art, COVER)),
                 id: station.id,
                 name: station.name,
                 address: station.stream_url,
@@ -2311,6 +2330,8 @@ impl SubsonicClient {
         Details {
             duration,
             loudness,
+            kbps: song.bit_rate.and_then(|kbps| u32::try_from(kbps).ok()),
+            size: song.size.and_then(|size| u64::try_from(size).ok()),
             label: Some(label),
         }
     }
@@ -2438,6 +2459,33 @@ mod tests {
     use super::*;
 
     const COVERS: &str = "https://navidrome.example/rest/getCoverArt?u=de%40ep.me&t=token&s=salt&v=1.16.1&c=kasana&f=json";
+
+    /// Navidrome names its pictures by its share address, which may differ from the one signed in to.
+    #[test]
+    fn an_artist_picture_elsewhere_gives_way_to_the_servers_own_art() {
+        let signature = Signature::default();
+        let client = SubsonicClient::new(
+            "http://nas.lan:4533/".into(),
+            "ada".into(),
+            "secret".into(),
+            &signature,
+            Vec::new(),
+        )
+        .unwrap();
+        let picture = |art, image| client.artist_cover(art, Some(image), "1", 300).unwrap();
+        let own = "http://nas.lan:4533/share/img/token";
+        assert_eq!(picture(Some("ar-1"), own), own);
+        let art = client.cover_url("ar-1", 300).unwrap();
+        for elsewhere in ["http://nas.lan:45330/img", "https://share.example/img"] {
+            assert_eq!(picture(Some("ar-1"), elsewhere), art);
+            assert_eq!(picture(None, elsewhere), elsewhere);
+        }
+        let fallback = client.cover_url("1", 300).unwrap();
+        assert_eq!(
+            picture(None, r"file://\203.0.113.7\share\cover.png"),
+            fallback
+        );
+    }
 
     #[test]
     fn cover_at_drops_the_size_for_the_original() {
@@ -2668,6 +2716,10 @@ mod tests {
             "getRandomSongs" => r#""randomSongs": {"song": []}"#.to_owned(),
             "getPlaylists" => r#""playlists": {"playlist": []}"#.to_owned(),
             "getGenres" => r#""genres": {"genre": []}"#.to_owned(),
+            // Navidrome answers an empty `coverArt` for a station with no uploaded image
+            "getInternetRadioStations" => {
+                r#""internetRadioStations": {"internetRadioStation": [{"id": "ra-1", "name": "Arrow", "streamUrl": "https://arrow.example/stream", "coverArt": "ra-ra-1_6740a1f0"}, {"id": "ra-2", "name": "Plain", "streamUrl": "https://plain.example/stream", "coverArt": ""}]}"#.to_owned()
+            }
             "getMusicFolders" => {
                 r#""musicFolders": {"musicFolder": [{"id": 9, "name": "Everything"}, {"id": 7, "name": "Classical"}]}"#.to_owned()
             }
@@ -2712,6 +2764,16 @@ mod tests {
 
     fn mentions_library(request: &str) -> bool {
         request.contains("musicFolderId=")
+    }
+
+    #[tokio::test]
+    async fn a_station_shows_the_image_the_server_keeps() {
+        let stub = Stub::start().await;
+        let stations = stub.client(None).radio_stations().await.unwrap();
+        let logo = stations[0].server_cover.as_deref().unwrap();
+        assert!(logo.contains("/rest/getCoverArt") && logo.contains("id=ra-ra-1_6740a1f0"));
+        assert_eq!(stations[0].cover, None);
+        assert_eq!(stations[1].server_cover, None);
     }
 
     /// Every browsing, searching, starring, genre and home call the scope belongs on sends it.

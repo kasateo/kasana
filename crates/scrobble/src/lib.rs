@@ -15,7 +15,10 @@ mod audioscrobbler;
 mod listenbrainz;
 mod maloja;
 mod musicbrainz;
+pub mod relay;
 mod tealfm;
+
+pub use audioscrobbler::CALLBACK_PORT;
 
 /// A track shorter than this never counts, and with [`Threshold::full_play`] on a play this long
 /// always does. Last.fm wrote both rules and ListenBrainz, Maloja and teal.fm repeat them, so they
@@ -43,8 +46,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
 }
 
 /// The service refused the API key itself rather than the request it signed. Last.fm answers
-/// this way for an invalid or suspended key, which since 1 December 2026 includes every key whose
-/// owner has no Last.fm Pro.
+/// this way for an invalid or suspended key, whether it is Kasana's or the listener's own.
 #[derive(Debug)]
 pub struct KeyRefused {
     code: u32,
@@ -198,10 +200,10 @@ impl Play {
 /// How a service is linked, which is also what the settings row draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Link {
-    /// Nothing to type. The app opens the browser and catches the approval. Libre.fm, which
-    /// issues no API accounts of its own.
+    /// Nothing to type. The app opens the browser and catches the approval. Last.fm and Libre.fm.
     Browser,
-    /// An API key and secret the user created, then the same browser approval. Last.fm.
+    /// An API key and secret the user created, then the same browser approval. Last.fm offers it
+    /// beside `Browser`.
     Keys,
     /// A token copied from the service's settings page, and an optional server address for a
     /// self-hosted instance or a stand-in that speaks the same API. ListenBrainz.
@@ -275,8 +277,21 @@ pub trait Service: Send + Sync {
     /// What the settings row has to collect before `connect` can run.
     fn link(&self) -> Link;
 
-    /// Where the user goes to create the credentials `link` asks for.
+    /// A second way to link, for a user who would rather not use the first.
+    fn alternative(&self) -> Option<Link> {
+        None
+    }
+
+    /// Where the user goes to create the credentials `link` or `alternative` asks for.
     fn signup(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// The page the user approves a link with `secret` on, when the service asks for an approval.
+    /// `connect` opens it with the system's opener. An app that cannot open one that way shows the
+    /// page itself once [`CALLBACK_PORT`] answers.
+    fn approval(&self, secret: &Secret) -> Option<String> {
+        let _ = secret;
         None
     }
 

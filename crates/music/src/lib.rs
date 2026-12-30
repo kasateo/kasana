@@ -18,6 +18,7 @@ mod item_id;
 pub mod link;
 mod models;
 pub mod order;
+pub mod picture;
 pub mod potoken;
 pub mod progress;
 mod redact;
@@ -50,11 +51,11 @@ pub use models::{
     Comment, Contributor, CoverOrigin, CoverSize, Credit, CreditSection, Engagement, Fan, Fans,
     Featured, Filed, Found, Genre, GenreDetail, GenreItem, GenreSection, HomeFeed,
     ImportedPlaylist, Lyrics, LyricsAttribution, LyricsHit, LyricsLane, LyricsLine, LyricsQuery,
-    LyricsSubmitter, LyricsWord, Meta, Mixed, OutlineEntry, PinOutcome, PinTarget, PinTargetKind,
-    Playlist, PlaylistDetail, PlaylistFolder, Plays, RadioStation, ReleaseType, RomanizedText,
-    SavedArtist, ScanDepth, ScanReport, SectionLink, SkipSegment, Station, StationDraft, Track,
-    TrackKey, TrackMeta, TrackNotes, TrackTags, UpcomingRelease, UserDetail, UserProfile, Voice,
-    WritingSystem, share_text,
+    LyricsSubmitter, LyricsWord, Meta, Mixed, MusicBrainzRelease, OutlineEntry, PinOutcome,
+    PinTarget, PinTargetKind, Playlist, PlaylistDetail, PlaylistFolder, Plays, RadioStation,
+    ReleaseType, RomanizedText, SavedArtist, ScanDepth, ScanReport, SectionLink, SkipSegment,
+    Station, StationDraft, Track, TrackKey, TrackMeta, TrackNotes, TrackTags, UpcomingRelease,
+    UserDetail, UserProfile, Voice, WritingSystem, newest_first, share_text,
 };
 pub use redact::redact;
 pub use smart::{
@@ -159,6 +160,15 @@ pub enum Cause {
     Skipped,
 }
 
+/// A part of a track heard without a pause or a seek.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    pub from: Duration,
+    pub to: Duration,
+    pub began: SystemTime,
+    pub ended: SystemTime,
+}
+
 /// One track playing from the moment it started until playback left it. A pause or a seek in the
 /// middle stays inside the same stream.
 #[derive(Clone, Debug)]
@@ -170,6 +180,8 @@ pub struct Stream {
     pub ended: SystemTime,
     /// How long it actually played. Pauses and the distance a seek jumped are not counted.
     pub played: Duration,
+    /// The parts of the track that were heard, in the order they were. Empty when nothing was.
+    pub stretches: Vec<Stretch>,
     pub began: Cause,
     pub stopped: Cause,
     pub shuffle: bool,
@@ -742,7 +754,7 @@ pub struct Offer {
 }
 
 /// What a stream or a file is encoded as: a lossless encoding with its bit depth, a lossy one
-/// with its bit rate in kilobits a second.
+/// with its bit rate in kilobits a second, zero when nothing says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Encoding {
     /// FLAC at this bit depth and sample rate in hertz.
@@ -778,8 +790,11 @@ pub enum Encoding {
 /// decoding it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrackSignal {
-    /// How the provider encodes it, when it says.
+    /// How it is encoded, as the provider says or else as its decoder found it.
     pub encoding: Option<Encoding>,
+    /// Whether the server converted the file it holds before sending it. `None` for a service
+    /// that streams its own encodes, and when nothing says.
+    pub converted: Option<bool>,
     /// The rate and channel count it decodes to, before Kasana resamples it to the device's.
     pub rate: u32,
     pub channels: u16,
@@ -813,6 +828,31 @@ impl Encoding {
             Self::Flac { depth, .. } | Self::Alac { depth } | Self::Pcm { depth } => Some(depth),
             _ => None,
         }
+    }
+
+    /// The bit rate of a lossy encoding in kilobits a second, when something says it.
+    pub fn kbps(self) -> Option<u32> {
+        match self {
+            Self::Aac { kbps }
+            | Self::Vorbis { kbps }
+            | Self::Mp3 { kbps }
+            | Self::Opus { kbps } => (kbps > 0).then_some(kbps),
+            _ => None,
+        }
+    }
+
+    /// The codec's name as the command line prints it. `None` for one Kasana has no name for.
+    pub fn codec(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Flac { .. } => "flac",
+            Self::Alac { .. } => "alac",
+            Self::Pcm { .. } => "pcm",
+            Self::Aac { .. } => "aac",
+            Self::Vorbis { .. } => "vorbis",
+            Self::Mp3 { .. } => "mp3",
+            Self::Opus { .. } => "opus",
+            Self::Other => return None,
+        })
     }
 }
 
@@ -896,11 +936,10 @@ pub enum PlaybackEvent {
     SteppedBack {
         id: Option<TrackId>,
     },
-    /// Track `id` could not be loaded. `timed_out` says the host it came from never answered in
-    /// time, so the listener can be pointed at their connection rather than at the track.
+    /// Track `id` could not be loaded, for the reason `cause` gives.
     Unavailable {
         id: Option<TrackId>,
-        timed_out: bool,
+        cause: Unplayable,
     },
     /// The provider turned the load down for now, as it does under a rate limit, so the same
     /// track may play after a wait.
@@ -1168,11 +1207,24 @@ pub enum SignIn {
     Anonymous,
     Secret,
     Path(Vec<PathBuf>),
+    /// A server of the user's own. An empty password on an account that is already stored keeps
+    /// the stored one, so an edit can change the address or the name alone. `name` is what the
+    /// user calls the connection, `None` to go by the username.
     Credentials {
         server: String,
         username: String,
         password: String,
+        name: Option<String>,
     },
+}
+
+/// What a stored sign-in to a server of the user's own was made with, for the form that edits
+/// it. The password stays out, so the form leaves it empty to keep the stored one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Connection {
+    pub server: String,
+    pub username: String,
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1204,6 +1256,44 @@ impl std::fmt::Display for Throttled {
 }
 
 impl std::error::Error for Throttled {}
+
+/// Why a track could not be loaded, as far as the listener can be told something useful.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unplayable {
+    /// The track failed and nothing more is known.
+    Failed,
+    /// The host the track came from never answered in time, so the connection is suspect rather
+    /// than the track.
+    TimedOut,
+    /// The provider licenses the track only to apps Widevine has verified. See
+    /// [`UnverifiedHost`].
+    Unverified,
+}
+
+impl Unplayable {
+    /// Reads the reason out of a failed load.
+    pub fn of(error: &anyhow::Error) -> Self {
+        match error.is::<UnverifiedHost>() {
+            true => Self::Unverified,
+            false if trouble::timed_out(&format!("{error:#}")) => Self::TimedOut,
+            false => Self::Failed,
+        }
+    }
+}
+
+/// A license server refusing Kasana because Widevine has not verified the app around the module.
+/// Browsers carry a signature for that on Windows and macOS and Kasana has none, so every
+/// protected track of that provider fails there while its clear ones play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnverifiedHost;
+
+impl std::fmt::Display for UnverifiedHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the license server only answers apps widevine has verified")
+    }
+}
+
+impl std::error::Error for UnverifiedHost {}
 
 /// A provider refusing to stream full tracks because the account's plan does not include them.
 /// Every other track fails the same way, so the engine reports it once and playback stops.
@@ -1484,6 +1574,11 @@ pub trait MusicProvider: Send + Sync {
         None
     }
     fn location(&self) -> Option<String> {
+        None
+    }
+    /// The stored sign-in to a server of the user's own, for a form that changes its address,
+    /// username, password or name. `None` where the sign-in cannot be edited this way.
+    fn connection(&self) -> Option<Connection> {
         None
     }
     /// The host to open a connection to when checking whether the network is back. `None`

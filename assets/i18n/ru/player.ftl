@@ -260,3 +260,8 @@ quick-jump-confirm = Перейти
 quick-shortcuts-title = Сочетания клавиш
 quick-shortcuts-detail = Их можно изменить в Настройках, раздел «Клавиши».
 quick-shortcuts-close = Готово
+player-shuffle-on = Перемешивание включено
+player-shuffle-smart = Умное перемешивание
+# the audio stream, as volume mixers list it
+output-stream-track = Kasana · { $title } - { $artists }
+output-stream-title = Kasana · { $title }

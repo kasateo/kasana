@@ -5,8 +5,8 @@ use http::StatusCode;
 use super::Worker;
 use crate::{auth::sign_in_error, session::Session};
 use music::connect::{Event, Invite, Jam, JamMember, Mode};
-use spotifyapis::dealer::Message;
-use spotifyapis::proto::social_connect::{SessionUpdate, SessionUpdateReason, SocialSession};
+use spotiffi::dealer::Message;
+use spotiffi::proto::social_connect::{SessionUpdate, SessionUpdateReason, SocialSession};
 
 /// Base URL for shareable Jam invites.
 pub(crate) const INVITE: &str = "https://open.spotify.com/socialsession/";
@@ -14,9 +14,9 @@ pub(crate) const INVITE: &str = "https://open.spotify.com/socialsession/";
 impl Worker {
     /// Joins the linked Jam and lets Spotify transfer playback to this device.
     pub(super) async fn join(&mut self, link: &str) {
-        if self.mode != Mode::Publish || !self.dealer_ready() {
+        let Some(device) = self.jam_device().await else {
             return self.jam_failed("cannot join a jam while not listed as a device");
-        }
+        };
         let Some(token) = jam_token(link).await else {
             return self.jam_failed("no jam token in the link");
         };
@@ -24,9 +24,22 @@ impl Worker {
         let result = self
             .session
             .api()
-            .join_jam(&token, self.session.device_id(), &connection)
+            .join_jam(&token, &device, &connection)
             .await;
         self.enter_jam(result);
+    }
+
+    /// The device this app takes part in a Jam with, which is the Soloist daemon while that plays
+    /// for it. `None` while Spotify has neither listed.
+    async fn jam_device(&mut self) -> Option<String> {
+        if !self.dealer_ready() {
+            return None;
+        }
+        match self.mode {
+            Mode::Off => None,
+            Mode::Publish => Some(self.session.device_id().to_owned()),
+            Mode::Observe => self.soloist().await,
+        }
     }
 
     /// Starts one bootstrap read while the worker keeps processing Dealer updates.
@@ -69,16 +82,14 @@ impl Worker {
         {
             Ok(Some(read)) => Ok(Some(read_social(read, session.username()))),
             Ok(None) => Err(anyhow::anyhow!("the jam answer cannot be read")),
-            Err(error) if spotifyapis::http_status(&error) == Some(StatusCode::NOT_FOUND) => {
-                Ok(None)
-            }
+            Err(error) if spotiffi::http_status(&error) == Some(StatusCode::NOT_FOUND) => Ok(None),
             Err(error) => Err(error),
         }
     }
 
     /// Reports invite details without joining.
     pub(super) async fn peek(&mut self, link: &str) {
-        if self.mode == Mode::Publish && !self.dealer_ready() && self.dealer.is_some() {
+        if !self.dealer_ready() && self.dealer.is_some() {
             self.held = Some(link.to_owned());
             return;
         }
@@ -87,7 +98,7 @@ impl Worker {
     }
 
     async fn peeked(&mut self, link: &str) -> Option<Invite> {
-        if self.mode != Mode::Publish || !self.dealer_ready() {
+        if !self.dealer_ready() {
             log::warn!("connect: cannot look up a jam while not listed as a device");
             return None;
         }
@@ -110,13 +121,13 @@ impl Worker {
 
     /// Starts or resumes a Jam and reports its invite in `Event::Jam`.
     pub(super) async fn start_jam(&mut self) {
-        if self.mode != Mode::Publish || !self.dealer_ready() {
+        let Some(device) = self.jam_device().await else {
             return self.jam_failed("cannot start a jam while not listed as a device");
-        }
+        };
         let result = self
             .session
             .api()
-            .start_jam(self.session.device_id(), &self.session.connection_id())
+            .start_jam(&device, &self.session.connection_id())
             .await;
         self.enter_jam(result);
     }
@@ -140,10 +151,10 @@ impl Worker {
 
     /// Ends a hosted Jam or leaves a guest Jam once membership is known.
     pub(super) async fn leave(&mut self) {
-        if self.mode != Mode::Publish {
+        let Some(device) = self.jam_device().await else {
             self.out.send(Event::LeaveFailed).ok();
             return;
-        }
+        };
         if let Err(error) = self.ensure_jam().await {
             log::warn!("connect: cannot read the jam to leave it: {error}");
             self.refresh_after_leave_failure();
@@ -166,12 +177,7 @@ impl Worker {
         match self
             .session
             .api()
-            .leave_jam(
-                &read.id,
-                read.jam.owner,
-                self.session.device_id(),
-                &connection,
-            )
+            .leave_jam(&read.id, read.jam.owner, &device, &connection)
             .await
             .map_err(sign_in_error)
         {
@@ -191,9 +197,9 @@ impl Worker {
 
     /// Removes a member as host and reports the updated roster immediately.
     pub(super) async fn kick(&mut self, member: &str) {
-        if self.mode != Mode::Publish {
+        let Some(device) = self.jam_device().await else {
             return;
-        }
+        };
         // Validate the member ID before putting it in the URL path.
         if !is_path_id(member, "._-") {
             return log::warn!("connect: not a member id to remove");
@@ -214,7 +220,7 @@ impl Worker {
         let answer = self
             .session
             .api()
-            .kick_jam_member(id, member, self.session.device_id(), &connection)
+            .kick_jam_member(id, member, &device, &connection)
             .await
             .map_err(sign_in_error);
         match answer {
@@ -265,15 +271,31 @@ impl Worker {
         self.jam_read = None;
     }
 
-    /// Records the latest Jam snapshot for actions that need its ID or owner.
+    /// Records the latest Jam snapshot for actions that need its ID or owner. Soloist's playback
+    /// counts as a device's of its own from the start of a Jam to its end, so the roster is
+    /// reported again at both.
     fn set_jam(&mut self, read: Option<Read>) {
         self.jam_read = None;
         if self.jam.as_ref() == Some(&read) {
             return;
         }
         let jam = read.as_ref().map(|read| read.jam.clone());
+        match &jam {
+            Some(jam) => log::debug!(
+                "connect: in a jam of {}, hosting it: {}",
+                jam.members.len(),
+                jam.owner
+            ),
+            None => log::debug!("connect: in no jam"),
+        }
+        let turned = self.session.in_jam() != jam.is_some();
+        self.session.set_in_jam(jam.is_some());
         self.jam = Some(read);
         self.out.send(Event::Jam(jam)).ok();
+        if turned && self.mode == Mode::Observe && self.dealer_ready() {
+            let cluster = std::mem::take(&mut self.playback.cluster);
+            self.emit_roster(cluster);
+        }
     }
 }
 

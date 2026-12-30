@@ -14,7 +14,7 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag};
 use music::{
     Album, ArtistRef, Credit, ItemId, LOCAL_ALBUM_PREFIX, LOCAL_ARTIST_PREFIX, LOCAL_TRACK_PREFIX,
-    ReleaseType, Track, TrackId, TrackMeta,
+    MusicBrainzRelease, ReleaseType, Track, TrackId, TrackMeta,
 };
 use serde::{Deserialize, Serialize};
 use symphonia::core::codecs::CodecParameters;
@@ -302,6 +302,10 @@ pub struct Tagged {
     /// read a row stored without this field as `None` instead of rejecting it, so the file would
     /// never be read again for its label.
     pub label: String,
+    /// Whether the tags were read for their MusicBrainz release. A row stored before that keeps its
+    /// track and fingerprint, and its file is read again once it can be reached.
+    #[serde(default)]
+    pub musicbrainz_read: bool,
 }
 
 impl Tagged {
@@ -340,6 +344,7 @@ struct FallbackProbe {
     languages: Vec<String>,
     label: Option<String>,
     compilation: bool,
+    musicbrainz: MusicBrainzRelease,
     cover_data: Option<(Vec<u8>, String)>,
 }
 
@@ -420,6 +425,7 @@ fn probe_symphonia_at(path: &Path, skip: u64) -> Option<FallbackProbe> {
     let mut languages = Vec::new();
     let mut label = None;
     let mut compilation = false;
+    let mut musicbrainz = MusicBrainzRelease::default();
     let mut cover_data = None;
 
     let mut collect_metadata = |container: &MetadataContainer| {
@@ -466,6 +472,12 @@ fn probe_symphonia_at(path: &Path, skip: u64) -> Option<FallbackProbe> {
                 StandardTag::Language(_) => languages.extend(text()),
                 StandardTag::Label(_) if label.is_none() => label = text(),
                 StandardTag::CompilationFlag(on) => compilation |= *on,
+                StandardTag::MusicBrainzAlbumId(_) if musicbrainz.release.is_empty() => {
+                    musicbrainz.release = text().unwrap_or_default();
+                }
+                StandardTag::MusicBrainzReleaseGroupId(_) if musicbrainz.group.is_empty() => {
+                    musicbrainz.group = text().unwrap_or_default();
+                }
                 StandardTag::RecordingDate(_) | StandardTag::ReleaseDate(_)
                     if release_date.is_none() =>
                 {
@@ -506,6 +518,7 @@ fn probe_symphonia_at(path: &Path, skip: u64) -> Option<FallbackProbe> {
         languages,
         label,
         compilation,
+        musicbrainz,
         cover_data,
     })
 }
@@ -644,6 +657,17 @@ pub fn track_from_file(
             .and_then(|fb| release_type(fb.release.iter().map(String::as_str), fb.compilation)),
     };
 
+    let musicbrainz = match (tag, &fallback) {
+        (Some(tag), _) => {
+            let held = |key| tag.get_string(key).unwrap_or_default().trim().to_owned();
+            MusicBrainzRelease {
+                release: held(ItemKey::MusicBrainzReleaseId),
+                group: held(ItemKey::MusicBrainzReleaseGroupId),
+            }
+        }
+        (None, Some(fb)) => fb.musicbrainz.clone(),
+        (None, None) => MusicBrainzRelease::default(),
+    };
     let (genres, moods, bpm, languages, label) = match (tag, fallback) {
         (Some(tag), _) => {
             let listed = |key| clean_multiple(tag.get_strings(key));
@@ -694,6 +718,7 @@ pub fn track_from_file(
                 moods,
                 bpm,
                 languages: languages.iter().map(|code| language_code(code)).collect(),
+                musicbrainz,
                 ..TrackMeta::default()
             }
             .into(),
@@ -705,6 +730,7 @@ pub fn track_from_file(
         year,
         release,
         label,
+        musicbrainz_read: true,
     })
 }
 

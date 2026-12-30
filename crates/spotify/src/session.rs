@@ -2,11 +2,11 @@ use std::sync::{Arc, Mutex as SyncMutex, RwLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, watch};
 
-use spotifyapis::auth::OAuth;
+use spotiffi::auth::OAuth;
 
-use spotifyapis::access_point::AudioKeys;
+use spotiffi::access_point::AudioKeys;
 
 /// How long songs ask for their key before playing after Spotify refused one asked for behind a
 /// head file, so the next refusal fails the load and the app can say so and retry.
@@ -18,7 +18,7 @@ pub struct Session(Arc<Inner>);
 
 /// Account state, service discovery and the optional native audio connection.
 struct Inner {
-    api: Arc<spotifyapis::Session>,
+    api: Arc<spotiffi::Session>,
     audio_keys: AudioKeys,
     device_id: String,
     session_id: String,
@@ -27,11 +27,14 @@ struct Inner {
     rootlist_revision: SyncMutex<Option<Bytes>>,
     /// When Spotify last refused a key asked for behind a head file.
     heads_refused: SyncMutex<Option<Instant>>,
+    /// Whether the account is in a Jam, as Spotify last said. A lost Dealer connection leaves it
+    /// as it was, since Soloist plays the Jam on through one.
+    jam: watch::Sender<bool>,
 }
 
 impl Session {
     pub(super) fn new(oauth: Arc<OAuth>, device_id: String) -> Self {
-        let api = Arc::new(spotifyapis::Session::new(oauth));
+        let api = Arc::new(spotiffi::Session::new(oauth));
         Self(Arc::new(Inner {
             audio_keys: AudioKeys::new(api.clone(), device_id.clone()),
             api,
@@ -41,7 +44,22 @@ impl Session {
             display_name: OnceCell::new(),
             rootlist_revision: SyncMutex::default(),
             heads_refused: SyncMutex::default(),
+            jam: watch::Sender::new(false),
         }))
+    }
+
+    /// Whether the account is in a Jam, as Spotify last said.
+    pub(super) fn in_jam(&self) -> bool {
+        *self.0.jam.borrow()
+    }
+
+    pub(super) fn set_in_jam(&self, joined: bool) {
+        self.0.jam.send_replace(joined);
+    }
+
+    /// Follows [`Self::in_jam`] as Jams begin and end.
+    pub(super) fn follow_jam(&self) -> watch::Receiver<bool> {
+        self.0.jam.subscribe()
     }
 
     pub(super) fn audio_keys(&self) -> &AudioKeys {
@@ -126,7 +144,7 @@ impl Session {
             .expect("Spotify Dealer identity lock poisoned") = id.into();
     }
 
-    pub(super) fn api(&self) -> &Arc<spotifyapis::Session> {
+    pub(super) fn api(&self) -> &Arc<spotiffi::Session> {
         &self.0.api
     }
 }

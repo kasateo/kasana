@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
+use tokio::sync::watch;
 
 use music::connect::Collection;
 use music::{Encoding, Offer, PlaybackConfig, PlaybackEvents, PlaybackFactory, Player, Quality};
@@ -103,5 +104,9 @@ impl soloist::Bridge for Bridge {
 
     fn collection(&self, uri: &str) -> Option<Collection> {
         connect::collection(uri)
+    }
+
+    fn jam(&self) -> watch::Receiver<bool> {
+        self.session.follow_jam()
     }
 }

@@ -7,6 +7,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## 0.2.10
+
+### Added
+
+- Smart shuffle mixes recommended songs into playlists and your liked songs.
+- Romanized lyrics follow the song word by word and can lead the original.
+- Find lyrics from Genius, once you turn it on.
+- Radio stations show lyrics for the song on air and their Navidrome logos.
+- A limiter in the equalizer, to boost without clipping.
+- Edit a Subsonic or Jellyfin server and give it a name.
+- New releases from artists you follow on Tidal, Deezer and SoundCloud.
+- Choose what Discord's member list shows: the status name, artist or title.
+- Start and join Spotify Jams while Spotify's own player plays.
+- Songs you play on Tidal show in Tidal's Recently played.
+- Windows media controls can toggle shuffle and repeat.
+- Open your listening history from Recently played on Home.
+
+### Changed
+
+- Home opens with Recently played and New releases on every service.
+- Quick picks include albums and new songs.
+- Plain lyrics you scroll yourself stay put until you press follow.
+- Artist pages list albums and singles together, newest first.
+
+### Fixed
+
+- Shutting down the computer no longer signs you out of Spotify.
+- Spotify keeps working after the computer wakes from a long sleep.
+- Shared links, sessions and playlists can no longer reach your network or files.
+- Clearing the queue stops its radio from filling it again.
+- Apple Music songs that stopped playing after an earlier play work again.
+- Tidal albums on High and Low quality play without a gap.
+- Plain lyrics scroll smoothly.
+- Touchpad volume swipes turn gently and follow natural scrolling.
+
 ## 0.2.9
 
 ### Added

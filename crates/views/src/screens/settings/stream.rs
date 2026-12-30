@@ -109,7 +109,7 @@ impl SettingsView {
                     .icon("icons/copy.svg")
                     .label(t!("common-copy"))
                     .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                        cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(copied.clone()));
                         Toasts::show(Outcome::Done, "toast-stream-copied", cx);
                     }),
             )

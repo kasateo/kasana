@@ -39,7 +39,7 @@ impl SettingsView {
             .outline()
             .label(t!("settings-config-copy-path"))
             .on_click(move |_, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_string(copied.clone()));
                 Toasts::show(Outcome::Done, "toast-settings-path-copied", cx);
             });
 

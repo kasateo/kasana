@@ -381,6 +381,7 @@ pub struct Visualizer {
     behind: Option<Hsla>,
     corner: Option<Pixels>,
     tuning: Tuning,
+    edge: bool,
 }
 
 impl Visualizer {
@@ -395,6 +396,7 @@ impl Visualizer {
             behind: None,
             corner: None,
             tuning: Tuning::default(),
+            edge: false,
         }
     }
 
@@ -403,6 +405,14 @@ impl Visualizer {
     /// curve before they are painted.
     pub fn corner_radius(mut self, radius: Pixels) -> Self {
         self.corner = Some(radius);
+        self
+    }
+
+    /// Runs the bars on below the box, for a visualizer standing on the window's bottom edge.
+    /// A blur over that edge reads past it, and GPUI carries a quad on past the edge only when it
+    /// is taller than the margin it draws there, so short bars would leave the blur dark spots.
+    pub fn on_window_edge(mut self) -> Self {
+        self.edge = true;
         self
     }
 
@@ -447,6 +457,7 @@ impl RenderOnce for Visualizer {
             behind,
             corner,
             tuning,
+            edge,
         } = self;
         let corner = corner.filter(|radius| *radius > Pixels::ZERO);
         let theme = *cx.theme();
@@ -469,7 +480,9 @@ impl RenderOnce for Visualizer {
         let base = base.h(max).relative();
         let mut visualizer = match style {
             VisualizerStyle::None => base,
-            VisualizerStyle::Bars => base.child(bars(levels, max, faded(OPACITY), corner, tuning)),
+            VisualizerStyle::Bars => {
+                base.child(bars(levels, max, faded(OPACITY), corner, tuning, edge))
+            }
             VisualizerStyle::Mirror => {
                 base.child(mirror(levels, max, faded(OPACITY), corner, tuning))
             }
@@ -749,19 +762,25 @@ fn pulse(levels: Levels, color: Hsla, tuning: Tuning) -> impl IntoElement {
 }
 
 /// Paints the bars straight from their levels rather than laying out an element each, so the
-/// ones that reach a rounded corner can be cut to it.
+/// ones that reach a rounded corner can be cut to it. On the window's `edge` a bar runs on `max`
+/// past the floor.
 fn bars(
     levels: Levels,
     max: Pixels,
     color: Hsla,
     corner: Option<Pixels>,
     tuning: Tuning,
+    edge: bool,
 ) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             let outline = corner.map(|radius| outline(bounds, radius));
             let floor = bounds.origin.y + bounds.size.height;
+            let foot = match edge {
+                true => floor + max,
+                false => floor,
+            };
             let round = tuning.of(Knob::Rounding);
             for (left, right, level) in columned(bounds, &levels.mixed(), tuning) {
                 let (left, right) = (snapped(left, window), snapped(right, window));
@@ -777,6 +796,10 @@ fn bars(
                     ..Corners::default()
                 };
                 bar_in(bounds, bar, corners, color, corner, &outline, window);
+                if foot > floor {
+                    let past = Bounds::from_corners(point(left, floor), point(right, foot));
+                    window.paint_quad(gpui::fill(past, color));
+                }
             }
         },
     )

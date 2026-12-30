@@ -242,7 +242,7 @@ impl RecapView {
     }
 
     fn turn(&mut self, event: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
-        let travel = event.delta.pixel_delta(window.line_height()).y;
+        let travel = event.delta.pixel_delta(window.line_height(), window.viewport_size()).y;
         let resting = self.wheel.is_none_or(|at| at.elapsed() > WHEEL_REST);
         if travel == Pixels::ZERO || !resting {
             return;

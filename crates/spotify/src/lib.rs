@@ -16,6 +16,7 @@ mod playlists;
 mod profiles;
 mod search;
 mod session;
+mod smart;
 mod streams;
 mod wire;
 
@@ -28,7 +29,7 @@ use crate::playback::Factory;
 use music::features::{
     AccountPages, AiMarks, ArtistBios, CollectionRadio, DownloadGap, Downloads, EditorsPicks,
     FolderEdits, IsrcLookup, Keeps, NewReleases, Pins, Playcounts, PlaylistCovers, PlaylistFolders,
-    PlaylistOrder, PlaylistVisibility, PublicService, Qualities, Radio, ServiceIds,
+    PlaylistOrder, PlaylistVisibility, PublicService, Qualities, Radio, ServiceIds, SmartShuffle,
 };
 use music::{Features, MusicApi as _, MusicProvider, PlaybackFactory, ProviderSession, Shape};
 
@@ -36,6 +37,7 @@ pub use auth::AuthConfig;
 pub use client::SpotifyClient;
 pub use lyrics::SpotifyLyrics;
 pub use playback::Ticket;
+pub use spotiffi::auth::finish_renewals;
 
 pub struct SpotifyProvider {
     account: Arc<auth::Account>,
@@ -65,11 +67,23 @@ impl SpotifyProvider {
         playback::ticket(&session, track_id, quality).await
     }
 
-    /// A smaller copy of a Spotify cover, portrait or playlist picture that still covers `edge`
-    /// physical pixels, for the artwork cache. `None` for a url Spotify's image server did not
-    /// hand out.
+    /// The smallest copy of a Spotify cover, portrait or playlist picture that covers `edge` physical
+    /// pixels, for the artwork cache. It is larger than the one the url names when that one is too
+    /// small. `None` when the url already fits or Spotify's image server did not hand it out.
     pub fn thumbnail_at(cover: &str, edge: u32) -> Option<String> {
         wire::thumbnail_at(cover, edge)
+    }
+
+    /// The copy lists show of a cover or portrait whose url names a smaller one, as versions before
+    /// kept them. `None` for every other url.
+    pub fn listed_at(cover: &str) -> Option<String> {
+        wire::listed_at(cover)
+    }
+
+    /// The large copy of an album cover, worked out without an account. `None` for a url Spotify's
+    /// image server did not hand out.
+    pub fn large_at(cover: &str) -> Option<String> {
+        wire::cover_at(cover, music::CoverSize::Large)
     }
 
     pub fn new(config: AuthConfig) -> Self {
@@ -98,11 +112,13 @@ impl SpotifyProvider {
         let client = Arc::new(SpotifyClient::new(session.clone()));
         let profile = client.profile().await?;
         let marks = Arc::new(ai::Marks::new(session.clone()));
+        let recommendations = Arc::new(smart::Recommendations::new(session.clone()));
         let playback = Arc::new(Factory::new(session));
         let features = Features::default()
             .fact(ArtistBios)
             .with::<dyn Radio>(client.clone())
             .with::<dyn CollectionRadio>(client.clone())
+            .with::<dyn SmartShuffle>(recommendations)
             .with::<dyn NewReleases>(client.clone())
             .with::<dyn EditorsPicks>(client.clone())
             .with::<dyn Pins>(client.clone())
@@ -145,7 +161,7 @@ impl MusicProvider for SpotifyProvider {
     }
 
     fn network_probe(&self) -> Option<futures::future::BoxFuture<'static, bool>> {
-        Some(Box::pin(spotifyapis::reachable()))
+        Some(Box::pin(spotiffi::reachable()))
     }
 
     fn public_art(&self) -> bool {

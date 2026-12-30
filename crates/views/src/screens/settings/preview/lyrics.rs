@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{Context, Div, Pixels, Render, Window, div};
+use lyrics::romanize::Reading;
 use music::{LyricsLine, LyricsWord, RomanizedText, WritingSystem};
-use state::{RomanizationScripts, Kasana};
+use state::Kasana;
 use ui::{ActiveTheme as _, Theme};
 
 use super::PreviewFrame;
@@ -59,7 +60,7 @@ pub(in crate::screens::settings) struct LyricsPreview {
 struct Look {
     karaoke: bool,
     blur: bool,
-    scripts: Option<RomanizationScripts>,
+    reading: Reading,
     /// How the letters move, which the sample plays live in a loop.
     pop: Option<state::Pop>,
 }
@@ -96,10 +97,8 @@ impl Render for LyricsPreview {
         let look = Look {
             karaoke: settings.karaoke_lyrics(),
             blur: settings.blur_lyrics(),
+            reading: settings.lyrics_reading(),
             pop: settings.lyrics_pop(settings.lyrics_style()),
-            scripts: settings
-                .romanized_lyrics()
-                .then(|| settings.romanization_scripts()),
         };
         // the sung line plays through and rests a moment, over and over, so every setting shows
         // as it moves; with motion off it stays held in the middle of the line
@@ -157,7 +156,7 @@ fn lines(
                 size,
                 lane,
                 karaoke: look.karaoke,
-                scripts: look.scripts,
+                reading: look.reading,
                 haze,
                 live: sung && ui::effects(),
                 pop: look.pop,
@@ -212,9 +211,13 @@ fn sample() -> Vec<LyricsLine> {
         .map(|(index, key)| {
             let text = i18n::lookup(key, None).to_string();
             let start = SPACING * index as u32;
-            let romanized = (index == SUNG_LINE).then(|| RomanizedText {
-                text: i18n::lookup(ROMANIZED, None).to_string(),
-                writing_system: WritingSystem::Japanese,
+            let romanized = (index == SUNG_LINE).then(|| {
+                let text = i18n::lookup(ROMANIZED, None).to_string();
+                RomanizedText {
+                    words: Some(timed(&text, start)),
+                    text,
+                    writing_system: WritingSystem::Japanese,
+                }
             });
             LyricsLine {
                 start,

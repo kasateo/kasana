@@ -275,7 +275,6 @@ toast-sample-save-failed-detail = Сервер ответил 503 Service Unavai
 toast-sample-lasting = Это уведомление не исчезнет, пока вы его не закроете
 toast-sample-burst = Уведомление номер { $name }
 toast-scrobble-key-refused = { $name } отклонил ваш API-ключ
-toast-scrobble-key-refused-note = С 1 декабря 2026 года Last.fm принимает только аккаунты Last.fm Pro.
 toast-background-image-failed = Не удалось показать это изображение как фон
 toast-queue-no-duplicates = В очереди нет повторяющихся треков
 toast-queue-deduped = { $count ->
@@ -322,3 +321,7 @@ toast-free-reset = Раскладка сброшена
 toast-free-saved = Раскладка «{ $name }» сохранена
 toast-free-applied = Раскладка «{ $name }» применена
 toast-track-copied = Данные трека скопированы
+toast-scrobble-key-refused-note = С 1 декабря 2026 года Last.fm принимает только аккаунты Last.fm Pro.
+# Only SoundCloud turns Kasana down this way, and only on Windows and macOS
+toast-track-unverified = SoundCloud не даёт Kasana воспроизвести { $name } на Windows и macOS
+toast-playback-unverified = Воспроизведение остановлено. SoundCloud не даёт Kasana играть эти песни на Windows и macOS

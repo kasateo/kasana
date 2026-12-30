@@ -1,0 +1,10 @@
+{
+  "name": "kasana",
+  "tasks": {
+    "lock": { "where": "linux", "about": "a fresh Cargo.lock", "run": "cargo metadata --format-version 1 > /dev/null", "take": ["Cargo.lock"] },
+    "check-linux": { "where": "linux", "about": "does it compile for Linux", "run": "cargo check --workspace --all-targets --locked", "minutes": 120 },
+    "tests-linux": { "where": "linux", "about": "the tests, run on Linux", "run": "cargo test --no-fail-fast --workspace --locked", "minutes": 150 },
+    "check-windows": { "where": "arch", "about": "does it compile for Windows", "run": "cargo-windows check --workspace --all-targets --locked", "minutes": 120 },
+    "trial-windows": { "where": "arch", "about": "the program and its installer for a trial on Windows, never for a release", "run": "cargo-windows build --release --locked -p kasana -p kasana-setup && mkdir -p dist && cp $CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/kasana.exe $CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/kasana-setup.exe dist/", "take": ["dist/*.exe"], "minutes": 150 }
+  }
+}

@@ -364,3 +364,4 @@ stats-plays =
         [few] { $count } прослушивания
        *[other] { $count } прослушиваний
     }
+common-required = Обязательно

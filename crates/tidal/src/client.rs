@@ -15,18 +15,19 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use engine::Loudness;
 use futures::stream::{self, StreamExt as _};
+use jiff::civil::Date;
 use md5::{Digest as _, Md5};
 use music::cover::{self, CoverLimits};
 use music::features::{
-    CollectionRadio, FolderEdits, IsrcLookup, PlaylistCovers, PlaylistFolders, PlaylistOrder,
-    PlaylistVisibility, Radio,
+    CollectionRadio, FolderEdits, IsrcLookup, NewReleases, PlaylistCovers, PlaylistFolders,
+    PlaylistOrder, PlaylistVisibility, Radio,
 };
 use music::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Encoding, Filed,
     Genre, GenreDetail, GenreItem, GenreSection, HomeFeed, Isrc, ItemId, MediaKind, MusicApi,
     Offer, OutlineEntry, Page, Pages, Playlist, PlaylistDetail, PlaylistFolder, Quality, RadioSeed,
-    SUGGESTIONS, SavedArtist, SignInFailure, SignInProblem, Track, UserProfile, distinct_covers,
-    escape,
+    SUGGESTIONS, SavedArtist, SignInFailure, SignInProblem, Stream, Track, UserProfile,
+    distinct_covers, escape,
 };
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -34,12 +35,17 @@ use tokio::sync::RwLock;
 
 use crate::auth::{self, Credentials, Lane};
 use crate::manifest::Manifest;
-use crate::{lock, wire};
+use crate::{lock, plays, wire};
 
 const V1: &str = "https://api.tidal.com/v1";
 const V2: &str = "https://api.tidal.com/v2";
 /// Tidal's published api, which removes a playlist row by its id rather than its position.
 const OPENAPI: &str = "https://openapi.tidal.com/v2";
+/// How many releases one request for the new ones of an artist reads. Few artists put out more in
+/// the months the feed covers.
+const RELEASES_PAGE: usize = 25;
+/// How many artists of a batch are asked for their new releases at once.
+const RELEASES_AT_ONCE: usize = 2;
 /// How many of the tracks sharing an ISRC are read. Tidal lists every release of a recording,
 /// and the first few hold the album and the single it is shared from.
 const ISRC_TRACKS: usize = 5;
@@ -292,7 +298,7 @@ impl TidalClient {
     /// the token Tidal has just refused. With `demote` the renewal moves the session to the
     /// device client for good. A token another call or another session already renewed is used
     /// as it is.
-    async fn token(&self, rejected: Option<&str>, demote: bool) -> Result<String> {
+    pub(crate) async fn token(&self, rejected: Option<&str>, demote: bool) -> Result<String> {
         let usable = |credentials: &Credentials| {
             !credentials.stale()
                 && rejected != Some(credentials.access_token.as_str())
@@ -908,6 +914,68 @@ impl TidalClient {
             .await
     }
 
+    /// An artist's releases of one kind from `since` onwards, and whether there are older ones.
+    /// `filter` is as [`Self::discography`] takes it.
+    async fn discography_since(
+        &self,
+        artist_id: &str,
+        filter: Option<&str>,
+        since: Date,
+    ) -> Result<(Vec<wire::Release>, bool)> {
+        let path = releases_path(artist_id);
+        let limit = RELEASES_PAGE.to_string();
+        let mut releases = Vec::new();
+        for page in 0..PAGES {
+            let offset = (page * RELEASES_PAGE).to_string();
+            let mut query = vec![("limit", limit.as_str()), ("offset", offset.as_str())];
+            query.extend(filter.map(|filter| ("filter", filter)));
+            let answer = self.get(&path, &query).await?;
+            let (new, older) = wire::released_since(wire::release_list(&answer), since);
+            releases.extend(new);
+            if older {
+                return Ok((releases, true));
+            }
+            if exhausted(&answer, page, RELEASES_PAGE) {
+                break;
+            }
+        }
+        Ok((releases, false))
+    }
+
+    /// What an artist put out from `since` onwards, and whether there are older releases. Any
+    /// kind that cannot be read fails the whole, so a gap is never taken for an artist with
+    /// nothing new.
+    async fn releases_of(
+        &self,
+        artist_id: &str,
+        since: Date,
+        appearances: bool,
+    ) -> Result<(ArtistCatalogue, bool)> {
+        let guest = async {
+            match appearances {
+                true => {
+                    self.discography_since(artist_id, Some("COMPILATIONS"), since)
+                        .await
+                }
+                false => Ok((Vec::new(), false)),
+            }
+        };
+        let ((mut albums, older), (singles, older_singles), (appears_on, older_guest)) =
+            tokio::try_join!(
+                self.discography_since(artist_id, None, since),
+                self.discography_since(artist_id, Some("EPSANDSINGLES"), since),
+                guest,
+            )
+            .with_context(|| format!("cannot load the new releases of artist {artist_id}"))?;
+        albums.extend(singles);
+        let catalogue = ArtistCatalogue {
+            albums: wire::distinct(albums),
+            appears_on: wire::distinct(appears_on),
+            ..ArtistCatalogue::default()
+        };
+        Ok((catalogue, older || older_singles || older_guest))
+    }
+
     /// An artist's biography without Tidal's markup. Many artists have none, which Tidal answers
     /// with a 404, so a missing one is not an error.
     async fn biography(&self, artist_id: &str) -> Option<String> {
@@ -1212,6 +1280,13 @@ impl MusicApi for TidalClient {
         !self.inner.revoked.load(Ordering::Relaxed)
     }
 
+    async fn streamed(&self, stream: Stream) -> Result<()> {
+        match plays::event(&stream) {
+            Some(event) => plays::send(self, &event).await,
+            None => Ok(()),
+        }
+    }
+
     fn share_url(&self, kind: MediaKind, id: &str) -> Option<String> {
         if let Some(mix) = id.strip_prefix(wire::MIX) {
             return Some(format!(
@@ -1285,12 +1360,13 @@ impl MusicApi for TidalClient {
             monthly_listeners: None,
             followers,
             top_tracks: top.map(|page| wire::track_list(&page)).unwrap_or_default(),
-            albums: wire::distinct(albums.unwrap_or_default()),
+            albums: music::newest_first(wire::distinct(albums.unwrap_or_default())),
         })
     }
 
     /// The releases the overview leaves out, which are the EPs and singles beside the albums
-    /// and what Tidal lists the artist as appearing on.
+    /// and what Tidal lists the artist as appearing on. Tidal answers each listing newest first, so
+    /// put together they are ordered again.
     async fn artist_catalogue(&self, artist_id: &str, _known: &[Track]) -> Result<ArtistCatalogue> {
         let (albums, singles, appears_on) = tokio::join!(
             self.discography(artist_id, None),
@@ -1300,7 +1376,7 @@ impl MusicApi for TidalClient {
         let mut albums = albums.context("cannot load the artist's albums")?;
         albums.extend(singles.unwrap_or_default());
         Ok(ArtistCatalogue {
-            albums: wire::distinct(albums),
+            albums: music::newest_first(wire::distinct(albums)),
             top_tracks: Vec::new(),
             appears_on: wire::distinct(appears_on.unwrap_or_default()),
             ..ArtistCatalogue::default()
@@ -1783,6 +1859,25 @@ impl MusicApi for TidalClient {
             return Ok(None);
         }
         Ok(self.explore_page(genre_id).await?.cover())
+    }
+}
+
+#[async_trait]
+impl NewReleases for TidalClient {
+    async fn releases_since(
+        &self,
+        artist_ids: &[String],
+        since: Date,
+        appearances: bool,
+    ) -> Result<Vec<Result<(ArtistCatalogue, bool)>>> {
+        let reads: Vec<_> = artist_ids
+            .iter()
+            .map(|id| self.releases_of(id, since, appearances))
+            .collect();
+        Ok(stream::iter(reads)
+            .buffered(RELEASES_AT_ONCE)
+            .collect()
+            .await)
     }
 }
 

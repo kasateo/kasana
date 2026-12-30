@@ -48,11 +48,12 @@ impl SettingsView {
             Slot::BlurLyrics,
             Slot::ScrollPlainLyrics,
         ]));
-        groups.push(Group::new("settings-group-lyrics-text").rows([
-            Slot::Romanized,
-            Slot::PanelLyricsSize,
-            Slot::FullscreenLyricsSize,
-        ]));
+        let mut text = vec![Slot::Romanized];
+        if self.settings.read(cx).romanized_lyrics() {
+            text.push(Slot::RomanizedFirst);
+        }
+        text.extend([Slot::PanelLyricsSize, Slot::FullscreenLyricsSize]);
+        groups.push(Group::new("settings-group-lyrics-text").rows(text));
         groups.push(
             Group::new("settings-group-sources").rows([Slot::LyricsSources, Slot::LyricsForLocal]),
         );
@@ -504,6 +505,19 @@ impl SettingsView {
 
         Row::new(t!("settings-romanized-lyrics"), action).into_any_element()
     }
+
+    pub(super) fn romanized_first_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.settings.read(cx).romanized_first();
+
+        Row::switch(
+            t!("settings-romanized-first"),
+            Switch::new("romanized-first", on).on_click(cx.listener(move |this, _, _, cx| {
+                this.settings
+                    .update(cx, |settings, cx| settings.set_romanized_first(!on, cx));
+            })),
+        )
+        .into_any_element()
+    }
 }
 
 pub(super) fn romanization_script_copy(
@@ -540,6 +554,7 @@ pub(super) fn source_name(provider: &str) -> SharedString {
         "LrcLib" => "settings-lyrics-provider-lrclib",
         "Kugou" => "settings-lyrics-provider-kugou",
         "NetEase" => "settings-lyrics-provider-netease",
+        "Genius" => "settings-lyrics-provider-genius",
         _ => return SharedString::from(provider.to_owned()),
     };
     i18n::lookup(key, None)

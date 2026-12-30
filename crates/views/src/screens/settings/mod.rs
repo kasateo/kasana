@@ -144,6 +144,7 @@ enum Slot {
     AppIcon,
     ScrollPlainLyrics,
     Romanized,
+    RomanizedFirst,
     PanelLyricsSize,
     FullscreenLyricsSize,
     LyricsSources,
@@ -369,6 +370,9 @@ pub struct SettingsView {
     /// The fields of a sign-in to a server of the user's own.
     credentials: Credentials,
     credentials_for: Option<&'static str>,
+    /// Whether the credentials dialog edits the stored sign-in of `credentials_for` rather than
+    /// making a new one.
+    editing_credentials: bool,
     secret: Entity<Input>,
     manual_secret: Option<(&'static str, &'static str)>,
     scrobbling: Entity<Scrobbling>,
@@ -381,8 +385,8 @@ pub struct SettingsView {
     /// The address of the listener's own cover server for the Discord status.
     cover_server: Entity<Input>,
     cloud_form: Entity<cloud::CloudForm>,
-    /// The service whose link dialog is open, by slug.
-    scrobble_prompt: Option<&'static str>,
+    /// The service whose link dialog is open, by slug, and what the dialog asks for.
+    scrobble_prompt: Option<(&'static str, scrobble::Link)>,
     /// The provider whose sign-in choice is up, by slug and name.
     sign_in_for: Option<(&'static str, &'static str)>,
     /// Holds the key focus while a dialog is up, so escape reaches the page and closes it,
@@ -620,6 +624,7 @@ impl SettingsView {
             deleting_theme: None,
             credentials: Credentials::new(cx),
             credentials_for: None,
+            editing_credentials: false,
             secret: cx.new(|cx| Input::new("login-cookie-hint", cx)),
             manual_secret: None,
             sign_in_for: None,
@@ -1410,6 +1415,10 @@ impl SettingsView {
                 t!("settings-romanized-lyrics"),
                 t!("settings-romanized-lyrics-detail"),
             ),
+            Slot::RomanizedFirst => (
+                t!("settings-romanized-first"),
+                t!("settings-romanized-first-detail"),
+            ),
             Slot::LyricsForLocal => (
                 t!("settings-lyrics-for-local-files"),
                 t!("settings-lyrics-for-local-files-detail"),
@@ -1445,6 +1454,8 @@ impl SettingsView {
                     "settings-discord-detail",
                     "settings-discord-name",
                     "settings-discord-name-detail",
+                    "settings-discord-display",
+                    "settings-discord-display-detail",
                     "settings-discord-badge",
                     "settings-discord-badge-detail",
                     "settings-discord-buttons",
@@ -1647,6 +1658,7 @@ impl SettingsView {
             Slot::Lyrics => self.lyrics_row(cx),
             Slot::Karaoke => self.karaoke_lyrics_row(cx),
             Slot::Romanized => self.romanized_lyrics_row(cx),
+            Slot::RomanizedFirst => self.romanized_first_row(cx),
             Slot::LyricsForLocal => self.lyrics_for_local_files_row(cx),
             Slot::SpotifyConnect => self.spotify_connect_row(cx),
             Slot::SpotifyConnectName => self.spotify_connect_name_row(cx),
@@ -2273,8 +2285,8 @@ impl Render for SettingsView {
             .when(self.credentials_for.is_some(), |this| {
                 this.child(self.credentials_prompt(cx).into_any_element())
             })
-            .when_some(self.scrobble_prompt, |this, service| {
-                this.child(self.scrobble_modal(service, cx).into_any_element())
+            .when_some(self.scrobble_prompt, |this, (service, link)| {
+                this.child(self.scrobble_modal(service, link, cx).into_any_element())
             })
             .when_some(sign_in_for, |this, (slug, provider)| {
                 this.child(self.sign_in_prompt(slug, provider, cx).into_any_element())

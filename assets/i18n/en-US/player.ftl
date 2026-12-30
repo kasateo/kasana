@@ -25,6 +25,8 @@ queue-return-playing = Back to now playing
 # player bar
 player-nothing-playing = Nothing playing
 player-shuffle = Shuffle
+player-shuffle-on = Shuffle on
+player-shuffle-smart = Smart shuffle
 player-repeat = Repeat
 player-repeat-all = Repeat all
 player-repeat-one = Repeat one
@@ -245,3 +247,7 @@ quick-jump-confirm = Jump
 quick-shortcuts-title = Keyboard shortcuts
 quick-shortcuts-detail = Change any of them under Settings, Keybinds.
 quick-shortcuts-close = Done
+
+# the audio stream, as volume mixers list it
+output-stream-track = Kasana · { $title } - { $artists }
+output-stream-title = Kasana · { $title }

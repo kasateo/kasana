@@ -11,8 +11,9 @@ use tokio::net::TcpListener;
 
 use super::{Account, KeyRefused, Link, Play, Rejected, Secret, Service};
 
-/// The loopback address the browser hands the token back on.
-const PORT: u16 = 8990;
+/// The loopback port the browser hands the token back on. An app that shows [`Service::approval`]
+/// itself waits for this port to answer first.
+pub const CALLBACK_PORT: u16 = 8990;
 const PATH: &str = "/scrobble";
 /// How long the user has to approve in the browser before the link is given up on.
 const WAIT: Duration = Duration::from_secs(300);
@@ -37,8 +38,11 @@ pub struct AudioScrobbler {
     id: &'static str,
     endpoint: &'static str,
     authorize: &'static str,
+    /// The key and secret Kasana links with when the listener brings none, blank without any.
+    key: &'static str,
+    secret: &'static str,
+    /// Where a listener creates a key of their own, on a service that issues them.
     signup: Option<&'static str>,
-    link: Link,
     /// How many listens one `track.scrobble` carries. One means the server only implements the
     /// single unindexed form, which is what GNU FM does.
     batch: usize,
@@ -48,8 +52,10 @@ pub const LASTFM: AudioScrobbler = AudioScrobbler {
     id: "lastfm",
     endpoint: "https://ws.audioscrobbler.com/2.0/",
     authorize: "https://www.last.fm/api/auth/",
+    // Kasana has no API account of its own there, so a listener brings a key.
+    key: "",
+    secret: "",
     signup: Some("https://www.last.fm/api/account/create"),
-    link: Link::Keys,
     batch: LASTFM_BATCH,
 };
 
@@ -57,8 +63,9 @@ pub const LIBREFM: AudioScrobbler = AudioScrobbler {
     id: "librefm",
     endpoint: "https://libre.fm/2.0/",
     authorize: "https://libre.fm/api/auth/",
+    key: ANONYMOUS,
+    secret: ANONYMOUS,
     signup: None,
-    link: Link::Browser,
     batch: 1,
 };
 
@@ -69,7 +76,16 @@ impl Service for AudioScrobbler {
     }
 
     fn link(&self) -> Link {
-        self.link
+        match self.key.is_empty() {
+            true => Link::Keys,
+            false => Link::Browser,
+        }
+    }
+
+    fn alternative(&self) -> Option<Link> {
+        self.signup
+            .filter(|_| !self.key.is_empty())
+            .map(|_| Link::Keys)
     }
 
     fn signup(&self) -> Option<&'static str> {
@@ -80,19 +96,20 @@ impl Service for AudioScrobbler {
         self.batch
     }
 
+    fn approval(&self, secret: &Secret) -> Option<String> {
+        let (key, _) = self.keys(secret)?;
+        Some(authorize_url(self.authorize, key))
+    }
+
     async fn connect(&self, secret: Secret) -> Result<Account> {
-        let (key, shared) = match secret {
-            Secret::Keys { key, secret } => (key.trim().to_owned(), secret.trim().to_owned()),
-            Secret::None => (ANONYMOUS.to_owned(), ANONYMOUS.to_owned()),
-            _ => bail!("{} needs an api key and a secret", self.id),
-        };
-        if key.is_empty() || shared.is_empty() {
+        let Some((key, shared)) = self.keys(&secret) else {
             bail!("{} needs an api key and a secret", self.id);
-        }
+        };
+        let (key, shared) = (key.to_owned(), shared.to_owned());
         // Last.fm refuses a bad key on its approval page and never calls back, so the key is
         // checked here first, where a refusal still reaches the settings row. Any other failure
         // is left to the browser flow, which asks for a token of its own.
-        if self.link == Link::Keys {
+        if self.signup.is_some() {
             let form = vec![
                 ("method".to_owned(), "auth.getToken".to_owned()),
                 ("api_key".to_owned(), key.clone()),
@@ -104,7 +121,7 @@ impl Service for AudioScrobbler {
             }
         }
 
-        let listener = TcpListener::bind(("127.0.0.1", PORT))
+        let listener = TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
             .await
             .context("cannot listen for the scrobbling callback")?;
         open::that_in_background(authorize_url(self.authorize, &key));
@@ -173,6 +190,17 @@ impl Service for AudioScrobbler {
 }
 
 impl AudioScrobbler {
+    /// The API key and secret to link with, the listener's own or Kasana's when they brought none.
+    /// Nothing comes back for a blank field or for input this service did not ask for.
+    fn keys<'a>(&self, secret: &'a Secret) -> Option<(&'a str, &'a str)> {
+        let (key, shared) = match secret {
+            Secret::Keys { key, secret } => (key.trim(), secret.trim()),
+            Secret::None => (self.key, self.secret),
+            _ => return None,
+        };
+        (!key.is_empty() && !shared.is_empty()).then_some((key, shared))
+    }
+
     /// Names one listen's parameter. A batching server numbers them, a single-listen one takes
     /// the plain name and would read a numbered parameter as an array.
     fn slot(&self, name: &str, index: usize) -> String {
@@ -208,7 +236,7 @@ fn authorize_url(authorize: &str, key: &str) -> String {
     format!(
         "{authorize}?api_key={}&cb={}",
         escape::component(key),
-        escape::component(&format!("http://127.0.0.1:{PORT}{PATH}"))
+        escape::component(&format!("http://127.0.0.1:{CALLBACK_PORT}{PATH}"))
     )
 }
 
@@ -299,4 +327,28 @@ fn ignored(scrobbles: &serde_json::Value) -> u64 {
         .as_u64()
         .or_else(|| ignored.as_str()?.parse().ok())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_to_approve_on_carries_the_key_and_the_way_back() {
+        let back = "cb=http%3A%2F%2F127.0.0.1%3A8990%2Fscrobble";
+        let own = |key: &str, secret: &str| Secret::Keys {
+            key: key.into(),
+            secret: secret.into(),
+        };
+        assert_eq!(
+            LASTFM.approval(&own(" k&y ", "s")).unwrap(),
+            format!("https://www.last.fm/api/auth/?api_key=k%26y&{back}")
+        );
+        assert_eq!(LASTFM.approval(&Secret::None), None);
+        assert_eq!(
+            LIBREFM.approval(&Secret::None).unwrap(),
+            format!("https://libre.fm/api/auth/?api_key=kasana&{back}")
+        );
+        assert_eq!(LASTFM.approval(&own("k", " ")), None);
+    }
 }

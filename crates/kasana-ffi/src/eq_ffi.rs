@@ -380,7 +380,7 @@ impl EqStore {
             .unwrap_or_default();
         stored.settle();
         let curve = stored.profiles[stored.active_profile].curve();
-        let mut writer = EqualizerWriter::new(stored.enabled, curve);
+        let mut writer = EqualizerWriter::new(stored.enabled, false, curve);
         writer.set_tone(Tone::new(stored.bass, stored.treble), Edit::Replace);
         Self {
             data_dir: data_dir.filter(|d| !d.is_empty()).map(PathBuf::from),

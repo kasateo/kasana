@@ -270,7 +270,7 @@ impl Recaps {
         let RecapCard::Ready(image) = &self.card else {
             return;
         };
-        cx.write_to_clipboard(ClipboardItem::new_image(image));
+        cx.write_clipboard(gpui::ClipboardKind::Standard, ClipboardItem::new_image(image));
         Toasts::show(Outcome::Done, "toast-recap-copied", cx);
     }
 
@@ -377,7 +377,7 @@ impl Recaps {
             this.update(cx, |this, cx| {
                 this.card = match drawn {
                     Ok(bytes) => {
-                        RecapCard::Ready(Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))
+                        RecapCard::Ready(Arc::new(Image::from_bytes(ImageFormat::PNG, bytes)))
                     }
                     Err(error) => {
                         log::warn!("recap: cannot draw the picture: {error:#}");

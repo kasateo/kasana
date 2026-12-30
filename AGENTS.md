@@ -20,15 +20,17 @@ crates/
   engine/     the one playback engine every provider plays through, Spotify included
   spotify/ youtube/ apple/ tidal/ deezer/ soundcloud/ subsonic/ jellyfin/ plex/ local/
               one crate per provider
-  spotifyapis/
-              Spotify's own protocol: OAuth, access point, spclient, dealer websocket and protobufs
+  spotiffi/   Spotify's own protocol: OAuth, access point, spclient, dealer websocket and protobufs
   soloist/    Spotify's headless player: its download, pairing and the engine that drives it
   scrobble/   scrobbling to Last.fm, Libre.fm, ListenBrainz, Maloja and teal.fm
   lyrics/     LRC and TTML parsing, romanisation and the ranking of what every source found
   lyric-sources/
-              the standalone lyrics sources: LRCLIB, NetEase, Kugou and lrc.red
+              the standalone lyrics sources: LRCLIB, NetEase, Kugou, lrc.red, Unison and Genius
   artwork/    public cover lookup and upload for a track whose own art cannot be shared
   probe/      ignored live tests against real accounts, and the lyrics probing examples
+  archive/    what is kept on disk: the play log, stations, equalizer profiles, sheets, downloads
+  rooms/      Kasana Sessions: the protocol, the server's address and matching of shared queues
+  agent/      how Kasana introduces itself to the services it talks to
   storage/    the state.sqlite and cache.sqlite paths, schema and connection setup
   broadcast/  the page OBS opens as a browser source: its server on this computer and its events
   folders/    where every file goes: the system's folders, or the one `KASANA_HOME` names. Other
@@ -52,8 +54,9 @@ kasana → views → state → logic → lyrics → music → sound
          providers, state, views → lyrics
          state → artwork → music
          spotify → soloist → music
-         spotify → spotifyapis
+         spotify → spotiffi
          state, views → soloist, scrobble → music
+         state → archive, rooms → logic, storage
          state, local → storage
          state → webview
          state, views → broadcast
@@ -91,7 +94,7 @@ kasana → views → state → logic → lyrics → music → sound
   `crates/views/src/chrome/` first, and extend an element with a builder method rather than
   writing a sibling.
 - **Never call the Spotify Web API.** No `reqwest` to `api.spotify.com`, no client secret, no
-  `rspotify`. Spotify data comes from spclient through `spotifyapis`, and auth uses Spotify's own
+  `rspotify`. Spotify data comes from spclient through `spotiffi`, and auth uses Spotify's own
   client id in `crates/spotify/src/auth.rs`.
 - **Never hardcode a color, radius or size.** Read them from `cx.theme()` and `theme.metrics`. A
   literal `px(…)` is allowed only for a local, non-scaling detail declared as a module `const`. A
@@ -107,7 +110,7 @@ kasana → views → state → logic → lyrics → music → sound
   tooltip). Keep ids stable across frames and unique within a list: wrap rows in
   `div().id(("kind", stable_id))` with `aria_position_in_set`/`aria_size_of_set`, never a bare
   row index. Extend `crates/ui/tests/a11y_tree.rs` with every new primitive.
-- **Network work runs on tokio.** Anything touching `MusicApi`, `spotifyapis` or sockets goes inside
+- **Network work runs on tokio.** Anything touching `MusicApi`, `spotiffi` or sockets goes inside
   `Io::global(cx).spawn`, awaited from `cx.spawn` and applied in `this.update` ending with
   `cx.notify()`. Store the returned `Task` in a field and never detach a data load. Network-backed
   features belong in a `state` entity, not a view. An entity that caches provider data clears on

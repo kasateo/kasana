@@ -274,7 +274,7 @@ impl QueuePanel {
     }
 
     /// The controls that change this app's own queue, at the end of the panel's title row.
-    fn controls(&self, sections: &Sections, cx: &mut Context<Self>) -> Div {
+    fn controls(&self, cx: &mut Context<Self>) -> Div {
         let theme = *cx.theme();
 
         div()
@@ -297,15 +297,15 @@ impl QueuePanel {
                             .small()
                             .icon("icons/radio.svg")
                             .tooltip("queue-radio")
-                            .aria_toggled(Toggled::from(self.playback.read(cx).suggesting()))
-                            .tint(match self.playback.read(cx).radio() {
+                            .aria_toggled(Toggled::from(self.queue.read(cx).suggesting()))
+                            .tint(match self.queue.read(cx).autoplay() {
                                 true => theme.primary,
                                 false => theme.muted_foreground,
                             })
-                            .disabled(!self.playback.read(cx).suggestions_allowed())
+                            .disabled(!self.queue.read(cx).suggestions_allowed())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.playback
-                                    .update(cx, |playback, cx| playback.toggle_radio(cx));
+                                    .update(cx, |playback, cx| playback.toggle_autoplay(cx));
                             })),
                     )
                 },
@@ -327,9 +327,10 @@ impl QueuePanel {
                     .small()
                     .label(t!("queue-clear"))
                     .tint(theme.muted_foreground)
-                    .disabled(sections.upcoming == 0)
+                    .disabled(!self.queue.read(cx).can_clear())
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.queue.update(cx, |queue, cx| queue.clear_upcoming(cx));
+                        this.playback
+                            .update(cx, |playback, cx| playback.clear_queued(cx));
                     })),
             )
     }
@@ -1001,7 +1002,7 @@ impl QueuePanel {
                 t!("queue-from-radio", name = origin.name.as_deref()?)
             }
             Whence::Album | Whence::Playlist | Whence::Artist | Whence::Station => {
-                origin.name.clone()?
+                origin.name.clone()?.into()
             }
         };
 
@@ -1146,7 +1147,7 @@ impl Render for QueuePanel {
             self.pin(&sections, window, cx);
         }
 
-        let controls = (!remote).then(|| self.controls(&sections, cx));
+        let controls = (!remote).then(|| self.controls(cx));
         div()
             .flex()
             .flex_col()
